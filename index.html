@@ -85,6 +85,13 @@
   color: var(--white);
   box-shadow: none;
 }
+.gift-note { min-height: 0; }
+.gift-note h2 {
+  margin: 0 0 7px;
+  font-size: 20px;
+  letter-spacing: -.03em;
+}
+.gift-note p { margin: 0; }
 </style>
 </head>
 <body>
@@ -135,6 +142,10 @@
       <p>Если хочется чего-то конкретного из алкоголя, захвати с собой. Я возьму немного на всех и куплю что-нибудь для запивки.</p>
     </article>
   </div>
+</section>
+<section class="section card gift-note" aria-labelledby="gift-title">
+  <h2 id="gift-title">Про подарки</h2>
+  <p>Ключи от квартиры в центре Москвы или от машины можно передать прямо на вечеринке. Акт приёма-передачи не понадобится. Если захочешь сделать подарок попроще, буду рад деньгам.</p>
 </section>
 <section class="section rsvp" id="rsvp"><div><div class="eyebrow">04 / GUEST LIST</div><h2>Ты в списке?</h2><p>Отметься, чтобы я понимал, кто будет и во сколько тебя ждать. Если планы изменятся, ответ можно обновить с того же устройства.</p><div class="ticket"><div>PRIVATE ACCESS<br><b>05 / 01</b></div><span>2027<br>✳ MOSCOW</span></div></div><div><p class="demo" id="demo">Демо: ответы сохраняются только в этом браузере.</p><form class="form" id="guestForm"><div class="field"><label for="lastName">Фамилия</label><input id="lastName" name="lastName" required maxlength="60" autocomplete="family-name" placeholder="Иванов"></div><div class="field"><label for="firstName">Имя</label><input id="firstName" name="firstName" required maxlength="60" autocomplete="given-name" placeholder="Иван"></div><div class="field full"><label>Будешь на тусе?</label><div class="choices"><label><input type="radio" name="status" value="yes" checked><span>Буду</span></label><label><input type="radio" name="status" value="maybe"><span>Пока не знаю</span></label><label><input type="radio" name="status" value="no"><span>Не смогу</span></label></div></div><div class="field full" id="arrivalField"><label for="arrival">Во сколько планируешь приехать?</label><select name="arrival" id="arrival" required><option value="">Выбрать время</option><option value="unknown">Пока не знаю</option></select></div><button class="cta full" id="submitBtn" type="submit">Подтвердить ответ <span class="arrow">↗</span></button><p class="formnote full">Ответы нужны только для организации вечеринки.</p><p class="message full" id="message" role="status" aria-live="polite"></p></form></div></section>
 </main><footer class="footer"><a class="brand" href="#top">A<i>/</i>BDAY.</a><span>05 JAN 2027 · FOR FRIENDS ONLY</span><span>Увидимся на танцполе. ✳</span></footer></div>
