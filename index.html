@@ -157,7 +157,7 @@
   <h2 id="gift-title">Про подарки</h2>
   <p>Ключи от квартиры в центре Москвы или от машины можно передать прямо на вечеринке. Акт приёма-передачи не понадобится. Если захочешь сделать подарок попроще, буду рад деньгам.</p>
 </section>
-<section class="section rsvp" id="rsvp"><div><div class="eyebrow">04 / GUEST LIST</div><h2>Ты в списке?</h2><p>Отметься, чтобы я понимал, кто будет и во сколько тебя ждать. Если планы изменятся, ответ можно обновить с того же устройства.</p><div class="ticket"><div>PRIVATE ACCESS<br><b>05 / 01</b></div><span>2027<br>✳ MOSCOW</span></div></div><div><p class="demo" id="demo">Демо: ответы сохраняются только в этом браузере.</p><form class="form" id="guestForm"><div class="field"><label for="lastName">Фамилия</label><input id="lastName" name="lastName" required maxlength="60" autocomplete="family-name" placeholder="Иванов"></div><div class="field"><label for="firstName">Имя</label><input id="firstName" name="firstName" required maxlength="60" autocomplete="given-name" placeholder="Иван"></div><div class="field full"><label>Будешь на тусе?</label><div class="choices"><label><input type="radio" name="status" value="yes" checked><span>Буду</span></label><label><input type="radio" name="status" value="maybe"><span>Пока не знаю</span></label><label><input type="radio" name="status" value="no"><span>Не смогу</span></label></div></div><div class="field full" id="arrivalField"><label for="arrival">Во сколько планируешь приехать?</label><select name="arrival" id="arrival" required><option value="">Выбрать время</option><option value="unknown">Пока не знаю</option></select></div><button class="cta full" id="submitBtn" type="submit">Подтвердить ответ <span class="arrow">↗</span></button><p class="formnote full">Ответы нужны только для организации вечеринки.</p><p class="message full" id="message" role="status" aria-live="polite"></p></form></div></section>
+<section class="section rsvp" id="rsvp"><div><div class="eyebrow">04 / GUEST LIST</div><h2>Ты в списке?</h2><p>Отметься, чтобы я понимал, кто будет и во сколько тебя ждать. Если планы изменятся, ответ можно обновить с того же устройства.</p><div class="ticket"><div>PRIVATE ACCESS<br><b>05 / 01</b></div><span>2027<br>✳ MOSCOW</span></div></div><div><p class="demo" id="demo">Демо: ответы сохраняются только в этом браузере.</p><form class="form" id="guestForm"><div class="field"><label for="lastName">Фамилия</label><input id="lastName" name="lastName" required autocomplete="family-name" placeholder="Иванов"></div><div class="field"><label for="firstName">Имя</label><input id="firstName" name="firstName" required autocomplete="given-name" placeholder="Иван"></div><div class="field full"><label>Будешь на тусе?</label><div class="choices"><label><input type="radio" name="status" value="yes" checked><span>Буду</span></label><label><input type="radio" name="status" value="maybe"><span>Пока не знаю</span></label><label><input type="radio" name="status" value="no"><span>Не смогу</span></label></div></div><div class="field full" id="arrivalField"><label for="arrival">Во сколько планируешь приехать?</label><select name="arrival" id="arrival" required><option value="">Выбрать время</option><option value="unknown">Пока не знаю</option></select></div><button class="cta full" id="submitBtn" type="submit">Подтвердить ответ <span class="arrow">↗</span></button><p class="formnote full">Ответы нужны только для организации вечеринки.</p><p class="message full" id="message" role="status" aria-live="polite"></p></form></div></section>
 <section class="section card faq" aria-labelledby="faq-title">
   <h2 id="faq-title">Частые вопросы</h2>
   <details>
@@ -190,7 +190,49 @@ function tick(){const ms=Math.max(0,Date.parse(EVENT.start)-Date.now());const t=
 const arrival=$('arrival');for(let h=EVENT.firstArrival;h<=EVENT.lastArrival;h+=.5){const val=String(Math.floor(h)).padStart(2,'0')+':'+(h%1?'30':'00');arrival.add(new Option(val,val));}
 const form=$('guestForm'),msg=$('message');let storageOK=true;function load(k){try{return localStorage.getItem(k);}catch{storageOK=false;return null;}}function save(k,v){try{localStorage.setItem(k,v);}catch{storageOK=false;}}let token=load('abday-token');if(!token){token=crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');save('abday-token',token);}if(PREVIEW)$('demo').classList.add('show');
 function syncStatus(){const no=form.elements.status.value==='no';$('arrivalField').classList.toggle('hidden',no);arrival.required=!no&&form.elements.status.value==='yes';}form.addEventListener('change',syncStatus);syncStatus();try{const old=JSON.parse(load('abday-answer')||'null');if(old){for(const k of ['firstName','lastName','status','arrival'])form.elements[k].value=old[k]||'';syncStatus();}}catch{}
-form.addEventListener('submit',async e=>{e.preventDefault();msg.classList.remove('error');const data=Object.fromEntries(new FormData(form));data.firstName=data.firstName.trim();data.lastName=data.lastName.trim();if(data.status==='no')data.arrival='';if(!data.firstName||!data.lastName){msg.textContent='Укажи имя и фамилию.';msg.classList.add('error');return;}const button=$('submitBtn');button.disabled=true;try{if(!PREVIEW){const r=await fetch('/api/rsvp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,token})});if(!r.ok)throw Error('server');}save('abday-answer',JSON.stringify(data));if(PREVIEW){msg.textContent=storageOK?'Демо: ответ сохранён в этом браузере.':'Демо: браузер не разрешил сохранить ответ.';}else{msg.textContent='Ответ получен! '+(data.status==='yes'?'Увидимся на тусе.':'Спасибо, что отметился.')+(!storageOK?' Браузер не сохранит ответ для последующего редактирования.':'');}}catch{msg.classList.add('error');msg.textContent='Не удалось отправить ответ. Попробуй ещё раз — ответ пока не сохранён.';}finally{button.disabled=false;}});
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  msg.classList.remove('error');
+  const data = Object.fromEntries(new FormData(form));
+  for (const field of ['lastName', 'firstName']) {
+    data[field] = data[field].trim();
+    const length = [...data[field]].length;
+    if (length < 2 || length > 20) {
+      msg.textContent = 'Имя и фамилия должны содержать от 2 до 20 символов.';
+      msg.classList.add('error');
+      form.elements[field].focus();
+      return;
+    }
+  }
+
+  if (data.status === 'no') data.arrival = '';
+  const button = $('submitBtn');
+  button.disabled = true;
+  try {
+    if (!PREVIEW) {
+      const response = await fetch('/api/rsvp', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...data, token})
+      });
+      if (!response.ok) throw Error('server');
+    }
+    save('abday-answer', JSON.stringify(data));
+    if (PREVIEW) {
+      msg.textContent = storageOK
+        ? 'Демо: ответ сохранён в этом браузере.'
+        : 'Демо: браузер не разрешил сохранить ответ.';
+    } else {
+      msg.textContent = 'Ответ получен! ' + (data.status === 'yes' ? 'Увидимся на тусе.' : 'Спасибо, что отметился.')
+        + (!storageOK ? ' Браузер не сохранит ответ для последующего редактирования.' : '');
+    }
+  } catch {
+    msg.classList.add('error');
+    msg.textContent = 'Не удалось отправить ответ. Попробуй ещё раз — ответ пока не сохранён.';
+  } finally {
+    button.disabled = false;
+  }
+});
 const trackForm = $('trackRequestForm');
 const trackMessage = $('trackRequestMessage');
 if (PREVIEW) $('trackRequestDemo').classList.add('show');
