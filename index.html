@@ -105,6 +105,40 @@
 .name-field { align-content: start; }
 .name-field input[aria-invalid="true"] { border-color: #ffb5c3; }
 .name-error { color: #ffb5c3; font-size: 12px; }
+.venue-links {
+  width: 100%;
+  margin-top: auto;
+}
+.venue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.venue-actions a, .copy-address {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0;
+}
+.copy-address {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #d0adff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.copy-address:hover { text-decoration: underline; }
+.copy-status { color: #d0adff; font-size: 12px; }
+.address-fallback {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #100d1c;
+  color: inherit;
+}
 </style>
 </head>
 <body>
@@ -113,7 +147,39 @@
 <main id="top">
 <section class="hero"><div><div class="eyebrow"><i class="dot"></i> 05.01.27 / PRIVATE PARTY / MOSCOW</div><h1><em>BIRTHDAY</em><span>AFTER DARK.</span></h1><p class="intro">Новый год только начался, а у нас уже есть повод собраться. Зову тебя на свой день рождения - музыка, друзья, пицца и целый лофт для нас.</p><div class="facts"><div><small>Когда</small><strong id="dateText">5 января 2027</strong></div><div><small>Время · МСК</small><strong id="timeText">17:00 - 00:00</strong></div><div><small>Где</small><strong>EUPHORIA</strong></div></div><div class="hero-actions"><a class="cta" href="#rsvp">Я в деле <span class="arrow">↗</span></a><a class="cta contact-cta" href="https://t.me/TheTaf" target="_blank" rel="noopener">Написать в Telegram <span class="arrow" aria-hidden="true">↗</span></a></div></div><div class="visual"><img src="assets/loft.jpg" alt="Интерьер лофта Euphoria с фиолетовой и синей подсветкой"><div class="visualtop"><span class="tag">INVITE ONLY</span><span class="cross" aria-hidden="true">✳</span></div><div class="visualbottom"><div class="loc">01 / THE LOCATION</div><h2>EUPHORIA.</h2><p>BAUMAN SPACE / ТАГАНСКАЯ</p></div></div></section>
 <section class="count" aria-label="Обратный отсчёт"><div><div class="eyebrow"><i class="dot"></i> THE COUNTDOWN</div><h2 id="countTitle">До начала тусовки</h2></div><div class="digits" aria-hidden="true"><div><strong id="days">--</strong><small>дней</small></div><div><strong id="hours">--</strong><small>часов</small></div><div><strong id="mins">--</strong><small>минут</small></div><div><strong id="secs">--</strong><small>секунд</small></div></div></section>
-<section class="section" id="venue"><div class="sectionhead"><div><div class="eyebrow">02 / FIND US</div><h2>Где встречаемся?</h2></div><p>Москва · Таганский район</p></div><div class="cards"><article class="card"><span class="symbol" aria-hidden="true">⌖</span><h3>Лофт EUPHORIA</h3><p>Марксистская улица, дом 20с8. Отдельный вход с улицы.</p><a href="https://www.loft2rent.ru/loft/41462/41471/" target="_blank" rel="noopener">Фото и описание лофта ↗</a></article><article class="card"><span class="symbol" aria-hidden="true">↗</span><h3>Как добраться</h3><p>Около 3 минут пешком от метро «Марксистская».</p><a href="https://yandex.ru/maps/-/CXHMF-3z" target="_blank" rel="noopener">Открыть в Яндекс Картах ↗</a></article><article class="card"><span class="symbol" aria-hidden="true">◷</span><h3>Когда приходить</h3><p>Жду тебя 5 января с 17:00. Вечеринка до полуночи.</p><span class="note">Московское время</span></article></div></section>
+<section class="section" id="venue">
+  <div class="sectionhead">
+    <div><div class="eyebrow">02 / FIND US</div><h2>Где встречаемся?</h2></div>
+    <p><span id="venueCity">Москва</span> · Таганский район</p>
+  </div>
+  <div class="cards">
+    <article class="card">
+      <span class="symbol" aria-hidden="true">⌖</span>
+      <h3>Лофт EUPHORIA</h3>
+      <p><span id="venueAddress">Марксистская улица, дом 20с8</span>. Отдельный вход с улицы.</p>
+      <a href="https://www.loft2rent.ru/loft/41462/41471/" target="_blank" rel="noopener">Фото и описание лофта ↗</a>
+    </article>
+    <article class="card">
+      <span class="symbol" aria-hidden="true">↗</span>
+      <h3>Как добраться</h3>
+      <p>Около 3 минут пешком от метро «Марксистская».</p>
+      <div class="venue-links">
+        <div class="venue-actions">
+          <a href="https://yandex.ru/maps/-/CXHMF-3z" target="_blank" rel="noopener">Открыть в Яндекс Картах ↗</a>
+          <button class="copy-address" id="copyAddress" type="button">Скопировать адрес</button>
+        </div>
+        <input class="address-fallback" id="addressFallback" type="text" aria-label="Адрес лофта" readonly hidden>
+        <div class="copy-status" id="addressCopyStatus" role="status"></div>
+      </div>
+    </article>
+    <article class="card">
+      <span class="symbol" aria-hidden="true">◷</span>
+      <h3>Когда приходить</h3>
+      <p>Жду тебя 5 января с 17:00. Вечеринка до полуночи.</p>
+      <span class="note">Московское время</span>
+    </article>
+  </div>
+</section>
 <section class="section" id="plan">
   <div class="sectionhead"><div><div class="eyebrow">03 / THE VIBE</div><h2>Что будет на тусе?</h2></div><p>Детали ещё в процессе</p></div>
   <div class="program">
@@ -194,6 +260,23 @@
 const EVENT={start:'2027-01-05T17:00:00+03:00',end:'2027-01-06T00:00:00+03:00',firstArrival:17,lastArrival:23.5};
 const PREVIEW=location.protocol==='file:';
 const $=id=>document.getElementById(id);
+const fullAddress = `${$('venueCity').textContent}, ${$('venueAddress').textContent}`;
+const copyStatus = $('addressCopyStatus');
+const addressFallback = $('addressFallback');
+$('copyAddress').addEventListener('click', async () => {
+  copyStatus.textContent = '';
+  try {
+    await navigator.clipboard.writeText(fullAddress);
+    addressFallback.hidden = true;
+    copyStatus.textContent = 'Адрес скопирован';
+  } catch {
+    addressFallback.value = fullAddress;
+    addressFallback.hidden = false;
+    addressFallback.focus();
+    addressFallback.select();
+    copyStatus.textContent = 'Скопируй выделенный адрес вручную.';
+  }
+});
 const audio=$('audio');
 audio.volume=.12;
 audio.currentTime=59;
