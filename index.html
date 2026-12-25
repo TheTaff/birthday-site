@@ -200,8 +200,11 @@ html:has(#snake[open]) { overflow: hidden; }
   box-shadow: 0 0 55px #892bff3d, 0 20px 70px #08051090;
   color: var(--white);
   overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-#snake::backdrop { background: #07040edb; backdrop-filter: blur(6px); }
+#snake::backdrop { background: #07040edb; backdrop-filter: blur(6px); touch-action: none; }
 .snake-header h2 {
   margin: 0;
   font-size: clamp(22px, 6vw, 30px);
@@ -244,8 +247,6 @@ html:has(#snake[open]) { overflow: hidden; }
   overflow: hidden;
   box-shadow: 0 0 22px #a24fff26, inset 0 0 26px #7825fe26;
   background: #0c0819;
-  touch-action: none;
-  user-select: none;
 }
 #snakeBoard {
   display: grid;
@@ -287,6 +288,56 @@ html:has(#snake[open]) { overflow: hidden; }
 }
 .snake-help { text-align: center; margin: 14px 0; color: #c9bada; font-size: 13px; }
 #snakeStart { justify-content: center; padding: 11px; width: 100%; }
+.snake-pad, .snake-touch-hint { display: none; }
+@media (any-pointer: coarse), (max-width: 950px) {
+  #snake { padding: 14px; }
+  .snake-stats { margin: 6px 0; }
+  .snake-arena { width: min(100%, 96vh - 340px); width: min(100%, 96dvh - 340px); }
+  .snake-help { margin: 8px 0; }
+  .snake-key-hint { display: none; }
+  .snake-touch-hint { display: inline; }
+  .snake-pad {
+    display: grid;
+    grid-template: repeat(4, 1fr) / repeat(3, 1fr);
+    gap: 8px;
+    max-width: 260px;
+    height: 120px;
+    margin: 0 auto 16px;
+  }
+  .snake-pad button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: linear-gradient(155deg, #492974, #291844);
+    border: 1px solid #bc88ff99;
+    box-shadow: inset 0 1px 5px #c28aff25, 0 3px 0 #090512;
+    color: #f0deff;
+    border-radius: 14px;
+  }
+  .snake-pad button:active {
+    background: #7943ca;
+    box-shadow: 0 0 16px #b86aff88;
+    transform: translateY(2px);
+  }
+  .snake-pad button::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border: solid currentColor;
+    border-width: 3px 3px 0 0;
+    filter: drop-shadow(0 0 5px #cf96ff);
+    transform: rotate(var(--turn)) translate(-2px, 2px);
+  }
+  .snake-pad [data-dir="3"] { grid-area: 1 / 2 / 3 / 3; --turn: -45deg; }
+  .snake-pad [data-dir="2"] { grid-area: 2 / 1 / 4 / 2; --turn: -135deg; }
+  .snake-pad [data-dir="0"] { grid-area: 2 / 3 / 4 / 4; --turn: 45deg; }
+  .snake-pad [data-dir="1"] { grid-area: 3 / 2 / 5 / 3; --turn: 135deg; }
+  @media (max-height: 670px) {
+    .snake-help { display: none; }
+    .snake-pad { height: 108px; margin: 10px auto 14px; }
+    .snake-arena { width: min(100%, 96vh - 296px); width: min(100%, 96dvh - 296px); }
+  }
+}
 @media (max-height: 520px) and (orientation: landscape) {
   #snake[open] {
     display: grid;
@@ -297,9 +348,16 @@ html:has(#snake[open]) { overflow: hidden; }
     padding: 12px;
   }
   .snake-arena { grid-area: 1 / 1 / 5 / 2; width: min(100%, 96vh - 30px); width: min(100%, 96dvh - 30px); }
-  .snake-header h2 { font-size: 21px; }
-  .snake-stats { letter-spacing: 0; }
-  .snake-help { align-self: center; margin: 6px 0; }
+  .snake-header { gap: 4px; }
+  .snake-header h2 { font-size: 19px; }
+  .snake-stats { letter-spacing: 0; margin: 4px 0; }
+  .snake-controls { align-self: center; }
+  .snake-help { margin: 6px 0; }
+  .snake-pad { margin: 6px auto; }
+  @media (max-height: 300px) {
+    #snake[open] { padding: 8px; }
+    .snake-pad { height: 96px; }
+  }
 }
 </style>
 </head>
@@ -335,7 +393,18 @@ html:has(#snake[open]) { overflow: hidden; }
     <div id="snakeBoard" aria-hidden="true"></div>
     <div id="snakeStatus" role="status"></div>
   </div>
-  <p class="snake-help" id="snakeHelp">Стрелки, WASD или свайпы по полю</p>
+  <div class="snake-controls">
+    <p class="snake-help" id="snakeHelp">
+      <span class="snake-key-hint">Стрелки, WASD или свайпы по окну</span>
+      <span class="snake-touch-hint">Нажимай стрелки или свайпай по окну</span>
+    </p>
+    <div class="snake-pad" role="group" aria-label="Управление змейкой">
+      <button type="button" data-dir="3" aria-label="Вверх"></button>
+      <button type="button" data-dir="2" aria-label="Влево"></button>
+      <button type="button" data-dir="0" aria-label="Вправо"></button>
+      <button type="button" data-dir="1" aria-label="Вниз"></button>
+    </div>
+  </div>
   <button class="cta" id="snakeStart" type="button" autofocus>Начать игру</button>
 </dialog>
 <section class="section" id="venue">
@@ -716,9 +785,19 @@ trackForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (!event.repeat) steer(next);
   });
-  board.addEventListener('pointerdown', event => {
-    if (!event.isPrimary) return;
-    board.setPointerCapture(event.pointerId);
+  for (const button of dialog.querySelectorAll('[data-dir]')) {
+    const turn = () => steer(Number(button.dataset.dir));
+    button.addEventListener('pointerdown', event => {
+      if (event.button === 0) turn();
+    });
+    // Клавиатура и экранные дикторы активируют кнопку без pointerdown.
+    button.addEventListener('click', event => {
+      if (event.detail === 0) turn();
+    });
+  }
+  dialog.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+    dialog.setPointerCapture(event.pointerId);
     swipe = {x: event.clientX, y: event.clientY, id: event.pointerId};
   });
   function readSwipe(event) {
@@ -729,8 +808,10 @@ trackForm.addEventListener('submit', async event => {
     steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3));
     swipe = null;
   }
-  board.addEventListener('pointermove', readSwipe);
-  board.addEventListener('pointerup', readSwipe);
-  board.addEventListener('lostpointercapture', () => { swipe = null; });
+  dialog.addEventListener('pointermove', readSwipe);
+  dialog.addEventListener('pointerup', readSwipe);
+  dialog.addEventListener('lostpointercapture', event => {
+    if (swipe?.id === event.pointerId) swipe = null;
+  });
 })();
 </script></body></html>
