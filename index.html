@@ -200,10 +200,12 @@ html:has(#snake[open]) { overflow: hidden; }
   box-shadow: 0 0 55px #892bff3d, 0 20px 70px #08051090;
   color: var(--white);
   overscroll-behavior: contain;
-  touch-action: none;
+  overflow: auto;
   user-select: none;
   -webkit-user-select: none;
 }
+#snake[data-playing] { touch-action: none; }
+#snake [hidden], #snake[data-playing] .snake-idle { display: none; }
 #snake::backdrop { background: #07040edb; backdrop-filter: blur(6px); touch-action: none; }
 .snake-header h2 {
   margin: 0;
@@ -287,7 +289,89 @@ html:has(#snake[open]) { overflow: hidden; }
   text-shadow: 0 0 12px var(--violet);
 }
 .snake-help { text-align: center; margin: 14px 0; color: #c9bada; font-size: 13px; }
-#snakeStart { justify-content: center; padding: 11px; width: 100%; }
+#snakeStart { justify-content: center; padding: 11px; width: 100%; margin-top: 12px; }
+.snake-player, .snake-ranking-head, .snake-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#snakeIdentity { min-width: 0; }
+.snake-player { font-size: 15px; color: #eee2ff; }
+#snakePlayerName { overflow-wrap: anywhere; }
+#snake[data-playing] #snakePlayerName {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.snake-link {
+  background: none;
+  border: none;
+  padding: 8px 0;
+  color: #d3b1ff;
+  font-weight: 700;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.snake-link:hover { color: white; }
+.snake-edit-head { font-size: 13px; color: #e2d3f8; margin-bottom: 6px; }
+.snake-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.snake-fields input { font-size: 16px; padding: 9px; user-select: text; -webkit-user-select: text; }
+.snake-ranking { margin-top: 18px; min-width: 0; }
+.snake-ranking-head h3 { margin: 0; font-size: 18px; letter-spacing: -.04em; }
+#snakeRank { color: var(--pink); font-size: 12px; font-weight: 700; }
+.snake-scroll {
+  margin-top: 10px;
+  max-height: clamp(155px, 96dvh - 455px, 199px);
+  border: 1px solid #d5a5ff30;
+  border-radius: 12px;
+  background: #0e091bd6;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8356b8 transparent;
+}
+.snake-ranking table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
+.snake-ranking th, .snake-ranking td { padding: 8px 10px; text-align: left; }
+.snake-ranking th {
+  position: sticky;
+  top: 0;
+  background: #26193d;
+  color: #cbb6e9;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.snake-ranking tr + tr td { border-top: 1px solid #ffffff0f; }
+.snake-ranking td:nth-child(2) { overflow-wrap: anywhere; }
+.snake-ranking :is(th,td):first-child { text-align: center; width: 44px; }
+.snake-ranking :is(th,td):last-child { text-align: right; width: 66px; font-variant-numeric: tabular-nums; }
+.snake-ranking td:last-child { color: #ecd6ff; font-weight: bold; }
+.snake-ranking td b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  color: var(--place, #bba8da);
+  background: var(--badge, transparent);
+  font-size: 13px;
+}
+.snake-ranking tbody tr:nth-child(1) { --place: #ffe198; --badge: #ffba382e; }
+.snake-ranking tbody tr:nth-child(2) { --place: #dee8ff; --badge: #b6cbff2b; }
+.snake-ranking tbody tr:nth-child(3) { --place: #ffb399; --badge: #ff87602b; }
+.snake-ranking tr[aria-current] { background: linear-gradient(105deg, #9e5fff49, #733bf12b); }
+.snake-ranking tr[aria-current] td:first-child { border-left: 3px solid #d5a5ff; padding-left: 7px; }
+.snake-ranking tr[aria-current] td:nth-child(2) { font-weight: bold; color: #f0dbff; }
+.snake-ranking p, #snakeNameError {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #cfbfed;
+  margin: 8px 0 0;
+}
+#snakeNameError, #snakeSync.error { color: #ffb5c3; }
+.snake-ranking p:empty { display: none; }
+.snake-ranking .snake-empty { padding: 24px 12px; text-align: center; background: #0e091b85; border-radius: 12px; }
+.snake-ranking .snake-link { padding: 8px 0 0; }
 .snake-pad, .snake-touch-hint { display: none; }
 @media (any-pointer: coarse), (max-width: 950px) {
   #snake { padding: 14px; }
@@ -339,15 +423,15 @@ html:has(#snake[open]) { overflow: hidden; }
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  #snake[open] {
+  #snake[open][data-playing] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(190px, 36%);
-    grid-template-rows: auto auto 1fr auto;
+    grid-template-rows: auto auto auto 1fr;
     column-gap: 16px;
     width: min(94vw, 100vh + 260px);
     padding: 12px;
   }
-  .snake-arena { grid-area: 1 / 1 / 5 / 2; width: min(100%, 96vh - 30px); width: min(100%, 96dvh - 30px); }
+  #snake[data-playing] .snake-arena { grid-area: 1 / 1 / 5 / 2; width: min(100%, 96vh - 30px); width: min(100%, 96dvh - 30px); }
   .snake-header { gap: 4px; }
   .snake-header h2 { font-size: 19px; }
   .snake-stats { letter-spacing: 0; margin: 4px 0; }
@@ -358,6 +442,48 @@ html:has(#snake[open]) { overflow: hidden; }
     #snake[open] { padding: 8px; }
     .snake-pad { height: 96px; }
   }
+}
+#snake[open]:not([data-playing]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+  grid-template-areas: "header header" "player player" "stats stats" "arena controls" "start start" "ranking ranking";
+}
+#snake:not([data-playing]) .snake-header { grid-area: header; margin-bottom: 6px; }
+#snake:not([data-playing]) #snakeIdentity { grid-area: player; }
+#snake:not([data-playing]) .snake-stats { grid-area: stats; }
+#snake:not([data-playing]) .snake-arena { grid-area: arena; width: min(100%, 170px); touch-action: none; }
+#snake:not([data-playing]) .snake-controls { grid-area: controls; align-self: center; }
+#snake:not([data-playing]) .snake-pad { margin: 0 auto; touch-action: none; }
+#snake:has(#snakeEditor:not([hidden]), #snakeStatus:not(:empty)) .snake-pad { opacity: .48; }
+#snake:not([data-playing]) .snake-help { display: none; }
+#snake:not([data-playing]) #snakeStatus { font-size: 16px; text-align: center; }
+#snakeStart { grid-area: start; }
+.snake-ranking { grid-area: ranking; }
+@media (min-width: 740px), (min-width: 560px) and (orientation: landscape) {
+  #snake[open]:not([data-playing]) {
+    width: min(800px, 94vw);
+    column-gap: 24px;
+    grid-template-areas: "header header" "player player" "stats ranking" "arena ranking" "controls ranking" "start ranking";
+  }
+  #snake:not([data-playing]) .snake-arena { width: min(100%, max(140px, 91dvh - 345px)); }
+  #snake:not([data-playing]) #snakeStatus { font-size: 21px; }
+  #snake:not([data-playing]) .snake-help { display: block; }
+  #snake:not([data-playing]) .snake-pad { display: none; }
+  .snake-ranking { margin-top: 14px; }
+  .snake-scroll { max-height: min(390px, max(150px, 90dvh - 315px)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #snake:not([data-playing]) .snake-help { display: none; }
+  #snake:not([data-playing]) .snake-arena { width: clamp(90px, 96dvh - 242px, 205px); }
+  #snake:not([data-playing]) #snakeStatus { font-size: 15px; }
+  .snake-ranking { margin-top: 6px; }
+  .snake-scroll { max-height: clamp(118px, 96dvh - 205px, 248px); }
+}
+@media (max-width: 375px) {
+  .snake-ranking-head h3 { font-size: 16px; }
+  #snakeRank { font-size: 11px; }
+  .snake-ranking td, .snake-ranking th { padding-block: 6px; }
 }
 </style>
 </head>
@@ -385,6 +511,29 @@ html:has(#snake[open]) { overflow: hidden; }
     <h2 id="snakeTitle">NEON <em>SNAKE</em></h2>
     <button class="snake-close" id="snakeClose" type="button" aria-label="Закрыть игру">×</button>
   </div>
+  <form id="snakeIdentity">
+    <div class="snake-player" id="snakeProfile" hidden>
+      <strong id="snakePlayerName"></strong>
+      <button type="button" class="snake-link snake-idle" id="snakeChange">Сменить игрока</button>
+    </div>
+    <div id="snakeEditor">
+      <div class="snake-edit-head">
+        <span>Как подписать тебя в таблице лидеров?</span>
+        <button type="button" class="snake-link" id="snakeCancel" hidden>Отмена</button>
+      </div>
+      <div class="snake-fields">
+        <div class="field">
+          <label for="snakeFirst">Имя</label>
+          <input id="snakeFirst" autocomplete="given-name" maxlength="100" required aria-describedby="snakeNameError">
+        </div>
+        <div class="field">
+          <label for="snakeLast">Фамилия</label>
+          <input id="snakeLast" autocomplete="family-name" maxlength="100" required aria-describedby="snakeNameError">
+        </div>
+      </div>
+      <p id="snakeNameError" role="alert" hidden>Укажи имя и фамилию по 2–20 символов. Можно использовать буквы, дефис, апостроф и пробел.</p>
+    </div>
+  </form>
   <div class="snake-stats">
     <span>Счёт <b id="snakeScore">0</b></span>
     <span>Рекорд <b id="snakeBest">0</b></span>
@@ -405,7 +554,22 @@ html:has(#snake[open]) { overflow: hidden; }
       <button type="button" data-dir="1" aria-label="Вниз"></button>
     </div>
   </div>
-  <button class="cta" id="snakeStart" type="button" autofocus>Начать игру</button>
+  <button class="cta snake-idle" id="snakeStart" type="submit" form="snakeIdentity" autofocus>Начать игру</button>
+  <section class="snake-ranking snake-idle" aria-labelledby="snakeRankingTitle">
+    <div class="snake-ranking-head">
+      <h3 id="snakeRankingTitle">Таблица лидеров</h3>
+      <span id="snakeRank"></span>
+    </div>
+    <div class="snake-scroll" hidden>
+      <table aria-labelledby="snakeRankingTitle">
+        <thead><tr><th scope="col" aria-label="Место">№</th><th scope="col">Игрок</th><th scope="col">Очки</th></tr></thead>
+        <tbody id="snakeLeaders"></tbody>
+      </table>
+    </div>
+    <p id="snakeEmpty" class="snake-empty" role="status">Загружаем рекорды…</p>
+    <p id="snakeSync" role="status"></p>
+    <button class="snake-link" id="snakeRetry" type="button" hidden>Повторить</button>
+  </section>
 </dialog>
 <section class="section" id="venue">
   <div class="sectionhead">
@@ -669,14 +833,236 @@ trackForm.addEventListener('submit', async event => {
   const board = $('snakeBoard');
   const start = $('snakeStart');
   const status = $('snakeStatus');
-  const bestKey = 'abday-snake-best';
+  const identity = $('snakeIdentity');
+  const editor = $('snakeEditor');
+  const firstInput = $('snakeFirst');
+  const lastInput = $('snakeLast');
+  const ranking = dialog.querySelector('.snake-ranking');
+  const scoreList = ranking.querySelector('.snake-scroll');
+  const syncMessage = $('snakeSync');
+  const localOnly = PREVIEW || location.hostname.endsWith('.github.io');
+  const scoresUrl = '/api/snake/scores';
+  const playerKey = 'abday-snake-player';
+  const pendingPrefix = 'abday-snake-pending:';
+  const demoKey = 'abday-snake-demo';
   const size = 17;
   const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   const keys = {ArrowRight: 0, KeyD: 0, ArrowDown: 1, KeyS: 1,
                 ArrowLeft: 2, KeyA: 2, ArrowUp: 3, KeyW: 3};
   let body, food, direction, turns, score, timer, swipe;
+  let seed, randomState, moves;
+  let player = null;
+  let leaders = [];
   let best = 0;
-  try { best = Number(localStorage.getItem(bestKey)) || 0; } catch {}
+  let loaded = false;
+  const pending = new Map();
+  let syncing = false;
+  let syncAgain = false;
+  let retryTimer;
+  let retryDelay = 5000;
+  let temporaryStorage = false;
+
+  function readJSON(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+  }
+
+  function writeJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch { temporaryStorage = true; }
+  }
+
+  function cleanName(value) {
+    return typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/gu, ' ') : '';
+  }
+
+  function validName(name) {
+    return [...name].length <= 20 && /^\p{L}[\p{L} '’-]*\p{L}$/u.test(name);
+  }
+
+  function playerFrom(data) {
+    const firstName = cleanName(data?.firstName);
+    const lastName = cleanName(data?.lastName);
+    return validName(firstName) && validName(lastName) ? {firstName, lastName} : null;
+  }
+
+  function samePlayer(a, b) {
+    return a && b && a.firstName.toLowerCase() === b.firstName.toLowerCase()
+      && a.lastName.toLowerCase() === b.lastName.toLowerCase();
+  }
+
+  function showPlayer(editing) {
+    editor.hidden = !editing;
+    $('snakeProfile').hidden = editing;
+    $('snakeCancel').hidden = !player;
+    firstInput.disabled = lastInput.disabled = !editing;
+    $('snakeNameError').hidden = true;
+    $('snakePlayerName').textContent = player ? player.firstName + ' ' + player.lastName : '';
+    if (editing) {
+      firstInput.value = lastInput.value = '';
+    }
+    renderLeaders();
+  }
+
+  function renderLeaders() {
+    const current = editor.hidden ? player : null;
+    const myIndex = leaders.findIndex(row => samePlayer(row, current));
+    best = leaders[myIndex]?.score ?? 0;
+    for (const game of pending.values()) {
+      if (samePlayer(game, current)) best = Math.max(best, game.score);
+    }
+    if (current) best = Math.max(best, score || 0);
+    $('snakeBest').textContent = best;
+    $('snakeRank').textContent = myIndex >= 0 ? 'Твоё место · ' + (myIndex + 1) : '';
+    const rows = document.createDocumentFragment();
+    leaders.forEach((entry, index) => {
+      const row = document.createElement('tr');
+      if (index === myIndex) row.setAttribute('aria-current', 'true');
+      const place = document.createElement('b');
+      place.textContent = index + 1;
+      row.insertCell().append(place);
+      row.insertCell().textContent = entry.firstName + ' ' + entry.lastName;
+      row.insertCell().textContent = entry.score;
+      rows.append(row);
+    });
+    $('snakeLeaders').replaceChildren(rows);
+    scoreList.hidden = leaders.length === 0;
+    $('snakeEmpty').hidden = leaders.length > 0;
+    $('snakeEmpty').textContent = loaded ? 'Здесь появятся первые рекорды' : 'Загружаем рекорды…';
+  }
+
+  async function scoresRequest(game) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const options = {signal: controller.signal, cache: 'no-store'};
+      if (game) {
+        const guest = playerFrom(readJSON('abday-answer'));
+        const guestToken = samePlayer(game, guest) ? token : undefined;
+        options.method = 'POST';
+        options.headers = {'Content-Type': 'application/json'};
+        options.body = JSON.stringify({...game, token: guestToken});
+      }
+      const response = await fetch(scoresUrl, options);
+      if (!response.ok) {
+        const error = new Error('Score request failed');
+        error.invalid = game && [400, 413, 415, 422].includes(response.status);
+        throw error;
+      }
+      const data = await response.json();
+      if (game && data.ok !== true) throw new Error('Invalid response');
+      if (!game && (!Array.isArray(data.scores) || !data.scores.every(row =>
+        playerFrom(row) && Number.isInteger(row.score)
+      ))) throw new Error('Invalid score list');
+      return data.scores;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  // Keep the original player's name and the whole round together across retries.
+  function forgetRound(key) {
+    pending.delete(key);
+    try { localStorage.removeItem(key); } catch {}
+  }
+
+  async function refreshScores() {
+    if (localOnly) {
+      loaded = true;
+      syncMessage.textContent = temporaryStorage
+        ? 'Браузер запретил сохранение. Рекорды доступны до закрытия страницы.'
+        : 'Рекорды доступны только в этом браузере.';
+      renderLeaders();
+      return;
+    }
+    if (syncing) {
+      syncAgain = true;
+      return;
+    }
+    syncing = true;
+    clearTimeout(retryTimer);
+    $('snakeRetry').hidden = true;
+    syncMessage.classList.remove('error');
+    syncMessage.textContent = pending.size ? 'Отправляем результат…' : '';
+    let rejected = false;
+    let unavailable = false;
+    try {
+      for (const [key, game] of [...pending]) {
+        try {
+          await scoresRequest(game);
+          forgetRound(key);
+        } catch (error) {
+          if (!error.invalid) break;
+          forgetRound(key);
+          rejected = true;
+        }
+      }
+      leaders = await scoresRequest();
+      loaded = true;
+    } catch {
+      unavailable = true;
+    } finally {
+      syncing = false;
+    }
+    renderLeaders();
+    if (unavailable && !loaded) $('snakeEmpty').hidden = true;
+    $('snakeRetry').hidden = !pending.size && !unavailable;
+    syncMessage.classList.toggle('error', unavailable || rejected || pending.size > 0);
+    if (pending.size) {
+      syncMessage.textContent = temporaryStorage
+        ? 'Результат остался в этой вкладке. Оставь её открытой для повторной отправки.'
+        : 'Результат ждёт отправки. Попробуем ещё раз автоматически.';
+      retryTimer = setTimeout(refreshScores, retryDelay);
+      retryDelay = Math.min(60000, retryDelay * 2);
+    } else {
+      retryDelay = 5000;
+      if (rejected) syncMessage.textContent = 'Сервер отклонил результат. Сыграй ещё раз.';
+      else if (unavailable) syncMessage.textContent = 'Не удалось обновить таблицу лидеров.';
+      else syncMessage.textContent = '';
+    }
+    if (syncAgain) {
+      syncAgain = false;
+      refreshScores();
+    }
+  }
+
+  function submitRound() {
+    if (localOnly) {
+      const previous = leaders.find(entry => samePlayer(entry, player));
+      if (!previous || score > previous.score) {
+        leaders = leaders.filter(entry => entry !== previous);
+        leaders.push({...player, score});
+        leaders.sort((a, b) => b.score - a.score);
+        writeJSON(demoKey, leaders);
+      }
+    } else {
+      const game = {...player, score, seed, moves};
+      const key = pendingPrefix + Date.now() + '-' + seed;
+      pending.set(key, game);
+      writeJSON(key, game);
+    }
+    refreshScores();
+  }
+
+  if (localOnly) {
+    const saved = readJSON(demoKey);
+    if (Array.isArray(saved)) leaders = saved.filter(row => playerFrom(row) && Number.isInteger(row.score));
+  } else {
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(pendingPrefix)) continue;
+        const game = readJSON(key);
+        if (playerFrom(game) && Number.isInteger(game.score)) pending.set(key, game);
+      }
+    } catch {}
+    if (pending.size) refreshScores();
+    window.addEventListener('storage', event => {
+      if (event.key?.startsWith(pendingPrefix) && event.newValue === null) pending.delete(event.key);
+    });
+    window.addEventListener('online', () => {
+      if (pending.size || dialog.open) refreshScores();
+    });
+  }
+  $('snakeRetry').addEventListener('click', refreshScores);
 
   function addHead(x, y) {
     const cell = document.createElement('div');
@@ -698,6 +1084,7 @@ trackForm.addEventListener('submit', async event => {
   function reset() {
     clearTimeout(timer);
     timer = swipe = null;
+    moves = '';
     body = [];
     turns = [];
     direction = score = 0;
@@ -713,14 +1100,19 @@ trackForm.addEventListener('submit', async event => {
   }
 
   function finish(message) {
-    timer = null;
+    timer = swipe = null;
+    dialog.removeAttribute('data-playing');
+    start.disabled = false;
+    start.hidden = ranking.hidden = false;
     status.textContent = message;
-    start.textContent = 'Сыграть ещё';
+    start.textContent = 'Играть снова';
+    submitRound();
   }
 
   function step() {
     if (!dialog.open) return;
     if (turns.length) direction = turns.shift();
+    moves += direction;
     const [dx, dy] = directions[direction];
     const x = body[0].x + dx;
     const y = body[0].y + dy;
@@ -736,7 +1128,6 @@ trackForm.addEventListener('submit', async event => {
       if (score > best) {
         best = score;
         $('snakeBest').textContent = best;
-        try { localStorage.setItem(bestKey, String(best)); } catch {}
       }
       const occupied = new Set(body.map(part => part.y * size + part.x));
       const free = [];
@@ -744,22 +1135,30 @@ trackForm.addEventListener('submit', async event => {
         if (!occupied.has(i)) free.push(i);
       }
       if (!free.length) return finish('Победа!');
-      const next = free[Math.floor(Math.random() * free.length)];
+      // Reproducible food positions let the server verify a completed run.
+      randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
+      const next = free[Math.floor(randomState * free.length / 2**32)];
       placeFood(next % size, Math.floor(next / size));
     } else {
       body.pop().cell.remove();
     }
+    if (moves.length === 60000) return finish('Лимит ходов');
     timer = setTimeout(step, Math.max(90, 190 - score * 4));
   }
 
   function play() {
-    status.textContent = '';
-    start.textContent = 'Начать заново';
+    if (!dialog.open || timer || !player || !editor.hidden) return;
+    seed = randomState = crypto.getRandomValues(new Uint32Array(1))[0];
+    dialog.setAttribute('data-playing', '');
+    start.hidden = ranking.hidden = true;
+    start.disabled = true;
+    dialog.scrollTop = 0;
+    dialog.focus({preventScroll: true});
     timer = setTimeout(step, 190);
   }
 
   function steer(next) {
-    if (!dialog.open || (status.textContent && !timer)) return;
+    if (!dialog.open || !editor.hidden || status.textContent) return;
     const last = turns.length ? turns[turns.length - 1] : direction;
     if (Math.abs(next - last) === 2) return;
     if (next !== last && turns.length < 2) turns.push(next);
@@ -767,19 +1166,51 @@ trackForm.addEventListener('submit', async event => {
   }
 
   $('snakeOpen').addEventListener('click', () => {
+    player = playerFrom(readJSON(playerKey)) || playerFrom(readJSON('abday-answer')) || player;
     reset();
+    showPlayer(!player);
     dialog.showModal();
+    dialog.scrollTop = 0;
+    refreshScores();
   });
   $('snakeClose').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     clearTimeout(timer);
-    swipe = null;
+    timer = swipe = null;
+    dialog.removeAttribute('data-playing');
+    start.disabled = false;
+    start.hidden = ranking.hidden = false;
   });
-  start.addEventListener('click', () => {
+  $('snakeChange').addEventListener('click', () => {
+    if (timer) return;
+    reset();
+    showPlayer(true);
+    firstInput.focus();
+  });
+  $('snakeCancel').addEventListener('click', () => {
+    showPlayer(false);
+    start.focus();
+  });
+  identity.addEventListener('submit', event => {
+    event.preventDefault();
+    if (timer || !dialog.open) return;
+    if (!editor.hidden) {
+      const entered = playerFrom({firstName: firstInput.value, lastName: lastInput.value});
+      if (!entered) {
+        $('snakeNameError').hidden = false;
+        const invalid = validName(cleanName(firstInput.value)) ? lastInput : firstInput;
+        invalid.focus();
+        return;
+      }
+      player = entered;
+      writeJSON(playerKey, player);
+      showPlayer(false);
+    }
     reset();
     play();
   });
   dialog.addEventListener('keydown', event => {
+    if (!editor.hidden) return;
     const next = keys[event.code];
     if (next === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
@@ -796,7 +1227,8 @@ trackForm.addEventListener('submit', async event => {
     });
   }
   dialog.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('button, form, .snake-ranking')) return;
+    if (!editor.hidden || (!timer && !event.target.closest('.snake-arena'))) return;
     dialog.setPointerCapture(event.pointerId);
     swipe = {x: event.clientX, y: event.clientY, id: event.pointerId};
   });
