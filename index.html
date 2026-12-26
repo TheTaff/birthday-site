@@ -965,8 +965,15 @@ trackForm.addEventListener('submit', async event => {
     try { localStorage.removeItem(key); } catch {}
   }
 
+  function readDemoScores() {
+    if (temporaryStorage) return;
+    const saved = readJSON(demoKey);
+    if (Array.isArray(saved)) leaders = saved.filter(row => playerFrom(row) && Number.isInteger(row.score));
+  }
+
   async function refreshScores() {
     if (localOnly) {
+      readDemoScores();
       loaded = true;
       syncMessage.textContent = temporaryStorage
         ? 'Браузер запретил сохранение. Рекорды доступны до закрытия страницы.'
@@ -1025,8 +1032,10 @@ trackForm.addEventListener('submit', async event => {
     }
   }
 
-  function submitRound() {
+  function submitRound(endedEarly = false) {
     if (localOnly) {
+      // Another tab may have saved a higher score while this game was open.
+      readDemoScores();
       const previous = leaders.find(entry => samePlayer(entry, player));
       if (!previous || score > previous.score) {
         leaders = leaders.filter(entry => entry !== previous);
@@ -1036,6 +1045,7 @@ trackForm.addEventListener('submit', async event => {
       }
     } else {
       const game = {...player, score, seed, moves};
+      if (endedEarly) game.endedEarly = true;
       const key = pendingPrefix + Date.now() + '-' + seed;
       pending.set(key, game);
       writeJSON(key, game);
@@ -1044,8 +1054,9 @@ trackForm.addEventListener('submit', async event => {
   }
 
   if (localOnly) {
-    const saved = readJSON(demoKey);
-    if (Array.isArray(saved)) leaders = saved.filter(row => playerFrom(row) && Number.isInteger(row.score));
+    window.addEventListener('storage', event => {
+      if (event.key === demoKey && dialog.open) refreshScores();
+    });
   } else {
     try {
       for (const key of Object.keys(localStorage)) {
@@ -1099,14 +1110,25 @@ trackForm.addEventListener('submit', async event => {
     start.textContent = 'Начать игру';
   }
 
-  function finish(message) {
+  function stopPlaying() {
+    clearTimeout(timer);
     timer = swipe = null;
     dialog.removeAttribute('data-playing');
     start.disabled = false;
     start.hidden = ranking.hidden = false;
+  }
+
+  function finish(message) {
+    stopPlaying();
     status.textContent = message;
     start.textContent = 'Играть снова';
     submitRound();
+  }
+
+  function saveOnExit() {
+    if (!dialog.hasAttribute('data-playing')) return;
+    stopPlaying();
+    if (score > 0) submitRound(true);
   }
 
   function step() {
@@ -1173,13 +1195,13 @@ trackForm.addEventListener('submit', async event => {
     dialog.scrollTop = 0;
     refreshScores();
   });
-  $('snakeClose').addEventListener('click', () => dialog.close());
+  $('snakeClose').addEventListener('click', () => {
+    saveOnExit();
+    dialog.close();
+  });
+  dialog.addEventListener('cancel', saveOnExit);
   dialog.addEventListener('close', () => {
-    clearTimeout(timer);
-    timer = swipe = null;
-    dialog.removeAttribute('data-playing');
-    start.disabled = false;
-    start.hidden = ranking.hidden = false;
+    if (!dialog.open) saveOnExit();
   });
   $('snakeChange').addEventListener('click', () => {
     if (timer) return;

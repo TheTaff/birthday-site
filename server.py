@@ -95,8 +95,10 @@ def snake_name(value):
     return name
 
 
-def replay_snake(seed, moves):
-    """Reproduce the 17x17 game, including food placement and the terminal move."""
+def replay_snake(seed, moves, *, ended_early=False):
+    """Verify all moves up to a collision, win, move limit or manual exit."""
+    if not isinstance(ended_early, bool):
+        raise ValueError('Invalid exit flag')
     if type(seed) is not int or not 0 <= seed < 2**32:
         raise ValueError('Invalid seed')
     if not isinstance(moves, str) or len(moves) > MAX_SNAKE_MOVES or not re.fullmatch(r'[0-3]+', moves):
@@ -131,7 +133,11 @@ def replay_snake(seed, moves):
             food = free[seed * len(free) // 2**32]
     else:
         if len(moves) < MAX_SNAKE_MOVES:
+            if ended_early and score > 0:
+                return score
             raise ValueError('Unfinished game')
+    if ended_early:
+        raise ValueError('Game already finished')
     if step != len(moves):
         raise ValueError('Moves after game over')
     return score
@@ -143,7 +149,7 @@ def save_snake_score(data):
     score = data['score']
     if type(score) is not int or not 0 <= score <= MAX_SNAKE_SCORE:
         raise ValueError('Invalid score')
-    if replay_snake(data['seed'], data['moves']) != score:
+    if replay_snake(data['seed'], data['moves'], ended_early=data.get('endedEarly', False)) != score:
         raise ValueError('Score does not match replay')
     token = data.get('token')
     if token is not None and not re.fullmatch(r'[a-fA-F0-9-]{32,36}', token):
