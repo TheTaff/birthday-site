@@ -145,6 +145,99 @@
   background: #100d1c;
   color: inherit;
 }
+#cupInvite, #cupPanel {
+  grid-column:1/-1; display:block; padding:14px 16px; border:1px solid #ffc96a55;
+  background:linear-gradient(115deg,#53346566,#321b4788); border-radius:14px;
+  color:#ffe1a3; font-weight:700; font-size:15px; line-height:1.45;
+}
+#cupOpen {display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; color:inherit; text-decoration:none; min-height:24px}
+#cupBadge {font-size:13px; color:#ddc8ff}
+#cupInfo {margin:10px 0 0; color:#eee2ff; font-weight:400; font-size:15px}
+#cupPanel {margin-bottom:12px; font-size:13px; font-weight:400; color:#e7dafc}
+#cupPanel {background:radial-gradient(ellipse at 5% 0%,#733cac54,transparent 70%),#170f28}
+.cup-summary {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.cup-summary small {display:block;color:#ceafea;font-size:10px;letter-spacing:.11em;text-transform:uppercase}
+#cupTotal {font-weight:900;font-size:clamp(24px,5vw,36px);color:#ffdc95;letter-spacing:-.05em}
+#cupClock {font-size:19px;color:white;font-variant-numeric:tabular-nums}
+#cupNotice {color:#ebcfff}
+#cupPanel details {margin-top:8px}
+#cupPanel summary {cursor:pointer;color:#dcbcff;font-weight:700;padding:5px 0}
+#cupPanel details div {margin:4px 0}
+#cupAccess {
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  border: 1px solid #ffc96a80;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #ffc65d18, #ffca6906);
+}
+#cupAccess #cupAccessTitle { color: #ffdf97; font-size: 15px; font-weight: 800; text-wrap: balance; }
+#cupAccess input {width:100%;margin:6px 0;font-size:16px;user-select:text}
+#cupGuard strong, #cupSaveNote { color: #ffdf97; font-weight: 800; }
+#cupAccess #cupRestore {
+  margin: 6px 0;
+  padding: 10px 14px;
+  background: #ffda8f;
+  color: #24122e;
+  border-radius: 9px;
+  font-size: 14px;
+}
+#cupRestore:hover { filter: brightness(1.08); }
+#cupVictory {
+  padding: 16px 10px 12px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1px solid #ffcd7280;
+  color: #ffe1a3;
+  background: radial-gradient(ellipse at top, #b37a3245, transparent 62%), #100a20;
+  overflow-wrap: anywhere;
+}
+#cupVictoryTitle { font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+#cupPodium { display:flex; justify-content:center; align-items:end; gap:clamp(4px,1vw,10px);
+  margin:12px auto; padding:0; max-width:620px; list-style:none; }
+#cupPodium li { flex:1 1 0; min-width:0; max-width:46%; color:var(--metal); }
+#cupPodium li:first-child { --metal:#ffe393; --tint:255,181,50; --height:84px; flex-grow:1.24; }
+#cupPodium li:nth-child(2) { --metal:#d3e6ff; --tint:152,191,255; --height:60px; }
+#cupPodium li:nth-child(2):not(:last-child) { order:-1; }
+#cupPodium li:nth-child(3) { --metal:#ffbd94; --tint:253,128,69; --height:44px; }
+#cupPodium svg { display:block; margin:0 auto 6px; width:34px; fill:currentColor; filter:drop-shadow(0 0 8px #ffc14c88); }
+#cupPodium strong { display:block; color:#f8f5ff; font-size:clamp(13px,2.1vw,17px); line-height:1.16; text-wrap:balance; }
+#cupPodium #cupChampion { color:#fff2c7; font-size:clamp(16px,3vw,24px); letter-spacing:-.03em; text-shadow:0 0 18px #ffad4955; }
+#cupPodium span { display:block; font-size:clamp(12px,2vw,15px); margin:4px 0 10px; font-weight:700; }
+#cupPodium b { display:grid; place-items:center; height:var(--height); font-size:clamp(23px,5vw,36px);
+  line-height:1; font-weight:900; border:1px solid rgba(var(--tint),.4); border-top:3px solid currentColor;
+  border-radius:8px 8px 3px 3px; background:linear-gradient(rgba(var(--tint),.28),rgba(var(--tint),.04));
+  box-shadow:inset 0 6px 16px rgba(var(--tint),.18),0 -3px 16px rgba(var(--tint),.13);
+  text-shadow:0 0 18px rgba(var(--tint),.65); }
+#cupResult {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;color:#ded0ee}
+#cupPrize {font-size:clamp(21px,4vw,28px);color:#ffdc95;line-height:1.2}
+@media(max-width:480px) {
+  #snake[data-final] #cupPanel { padding:10px 6px; }
+  #cupVictory { padding-inline:5px; }
+}
+#snake[data-final] .snake-ranking { grid-column: 1 / -1; }
+#snake[data-final] #cupAccess { background: none; border: 0; padding: 0; margin-bottom: 0; }
+#snake[data-final] #cupAccessTitle { font-size: 13px; color: #dcbcff; }
+#snake[data-final] .cup-summary { justify-content: center; text-align: center; }
+#snake[data-final] #cupClock { display: block; font-size: 15px; }
+#snake[data-final] #cupPanel { margin-bottom: 0; }
+#snake[data-final] #snakeProfile { display: none; }
+@media (prefers-reduced-motion:no-preference) {
+  #cupVictory:not([hidden]) {animation:cupReveal .7s ease-out}
+  @keyframes cupReveal {from {opacity:0;transform:translateY(8px)} to {opacity:1;transform:none}}
+}
+#snake[data-final] :is(.snake-arena,.snake-controls,.snake-stats,#snakeEditor,#cupRules) {display:none}
+#snake[data-final] .snake-ranking tbody tr:first-child {background:#ffe2931c;color:#ffe39a}
+#snake[data-final] .snake-ranking tbody tr:first-child td {color:inherit;font-weight:bold}
+#snake[data-cup]:not([data-playing]):not([data-ready]) :is(.snake-arena,.snake-controls,.snake-stats) {display:none}
+#snake:not([data-playing]) #cupShop:not([hidden]) {display:grid; grid-template-columns: minmax(72px,1fr) minmax(0,2fr); gap:8px; margin:10px 0}
+#cupShop label {min-width:0}
+#cupShop input, #cupShop select {width:100%; min-width:0; padding:10px 6px; height:44px; font-size:16px}
+#cupShop button, #cupShop small {grid-column:1/-1}
+#cupShop small {font-size:13px}
+#cupSafe {padding:9px 12px;border:1px solid #c397ff40;border-radius:10px;background:#a577ff0d;color:#d9cbe8;line-height:1.45}
+#cupSafe strong {display:block;margin-bottom:2px;color:#edddff}
+#cupNotice {font-weight:700; margin-top:5px}
+#cupRestriction {color:#ffbdcb; font-weight:700; margin-top:6px}
 .snake-invite, .snake-header, .snake-stats {
   display: flex;
   align-items: center;
@@ -443,6 +536,38 @@ html:has(#snake[open]) { overflow: hidden; }
     .snake-pad { height: 96px; }
   }
 }
+/* В широкой области просмотра поле занимает всю доступную высоту.
+   При увеличенном масштабе оставляем место справа для управления. */
+@media (min-width: 640px) and (min-height: 521px) and (orientation: landscape),
+       (min-width: 900px) and (min-height: 521px) {
+  #snake[open][data-playing] {
+    --sidebar: clamp(184px, 25vw, 260px);
+    --gap: clamp(12px, 1.8vw, 24px);
+    --room: calc(96vw - 32px - var(--sidebar) - var(--gap));
+    --board-size: min(768px, var(--room), 96vh - 32px);
+    --board-size: min(768px, var(--room), 96dvh - 32px);
+    display: grid;
+    width: fit-content;
+    grid-template-columns: var(--board-size) var(--sidebar);
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: var(--gap);
+    padding: 14px;
+  }
+  #snake[data-playing] .snake-arena { grid-area: 1 / 1 / 5 / 2; width: 100%; }
+  #snake[data-playing] .snake-header { gap: 4px; }
+  #snake[data-playing] .snake-header h2 { font-size: clamp(18px, 2.45vw, 26px); }
+  #snake[data-playing] .snake-stats {
+    margin: 18px 0 8px;
+    padding: 12px 0;
+    border-block: 1px solid var(--line);
+    letter-spacing: .06em;
+  }
+  #snake[data-playing] .snake-stats b { display: block; margin: 0; font-size: 28px; }
+  #snake[data-playing] .snake-stats span:last-child { text-align: right; }
+  #snake[data-playing] .snake-controls { align-self: center; }
+  #snake[data-playing] .snake-help { display: block; margin: 0 0 14px; }
+  #snake[data-playing] .snake-pad { margin: 0 auto; }
+}
 #snake[open]:not([data-playing]) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -505,13 +630,55 @@ html:has(#snake[open]) { overflow: hidden; }
     </span>
     <button class="snake-play" id="snakeOpen" type="button" aria-haspopup="dialog" aria-controls="snake">Играть в змейку</button>
   </div>
+  <div id="cupInvite">
+    <a id="cupOpen" href="#cupInfo" aria-controls="cupInfo" aria-expanded="false">
+      <span>🏆 Турнир NEON SNAKE · 15 ₽ + комиссия ↗</span>
+      <span id="cupBadge">Скоро · Правила</span>
+    </a>
+    <p id="cupInfo" hidden>Приём взносов ещё не открыт. Одна попытка стоит 15 ₽ плюс комиссия ЮMoney при оплате картой. Покупать попытки можно сколько угодно. Во время турнира виден только твой рекорд.<br><br><strong>5 января в 18:00 МСК турнир автоматически завершится.</strong> Игрок с наибольшим количеством очков получит весь призовой фонд. При равном счёте победит тот, кто первым набрал столько очков. Имя победителя и таблица результатов появятся сразу после окончания турнира или после дополнительной проверки, если она понадобится. А пока можно потренироваться в бесплатной змейке выше.</p>
+  </div>
 </section>
 <dialog id="snake" aria-labelledby="snakeTitle" aria-describedby="snakeHelp">
   <div class="snake-header">
     <h2 id="snakeTitle">NEON <em>SNAKE</em></h2>
     <button class="snake-close" id="snakeClose" type="button" aria-label="Закрыть игру">×</button>
   </div>
-  <form id="snakeIdentity">
+  <form id="snakeIdentity" novalidate>
+    <div id="cupPanel" class="snake-idle" hidden>
+      <div class="cup-summary">
+        <div id="cupFund"><small id="cupFundLabel">Призовой фонд</small><strong id="cupTotal">…</strong></div>
+        <div><small id="cupTimeLabel">До окончания турнира</small><b id="cupClock">…</b></div>
+      </div>
+      <div id="cupVictory" role="status" hidden>
+        <div id="cupVictoryTitle">🏆 Победитель турнира</div>
+        <ol id="cupPodium" aria-label="Призовые места">
+          <li><svg viewBox="0 0 40 30" aria-hidden="true"><path d="M3 7l10 7L20 2l7 12 10-7-4 15H7zM7 25h26v3H7z"/></svg>
+            <strong id="cupChampion"></strong><span><bdi id="cupWinningScore"></bdi> очк.</span><b>1</b></li>
+          <li hidden><strong></strong><span></span><b>2</b></li>
+          <li hidden><strong></strong><span></span><b>3</b></li>
+        </ol>
+        <div id="cupResult">Выигрыш за 1 место <b id="cupPrize"></b></div>
+      </div>
+      <details id="cupRules"><summary>Правила · 5 января, 18:00 МСК</summary>
+        <div>Попытка стоит 15 ₽ плюс комиссия при оплате картой. Покупки до 17:50 МСК, без общего лимита. За раз можно купить до 100 попыток.</div>
+        <div>При старте спишется одна попытка, даже если закрыть игру. До 18:00 результат должен поступить на сервер.</div>
+        <div>Играй самостоятельно. Автоматическое управление запрещено. Для проверки партий сервер анализирует маршрут и статистику поворотов.</div>
+        <div><strong>5 января в 18:00 МСК турнир автоматически завершится.</strong></div>
+        <div>Игрок с наибольшим количеством очков получит весь призовой фонд. При равном счёте победит тот, кто первым набрал столько очков.</div>
+        <div>Имя победителя и таблица результатов появятся сразу после окончания турнира или после дополнительной проверки, если она понадобится.</div>
+      </details>
+      <details id="cupAccess" hidden>
+        <summary id="cupAccessTitle">Восстановить доступ</summary>
+        <div id="cupHint"></div>
+        <div id="cupGuard" hidden><strong>Не передавай код другим людям!</strong> С ним можно играть от твоего имени и тратить твои попытки.</div>
+        <input type="password" id="cupCode" autocomplete="off" aria-label="Личный код турнира" spellcheck="false">
+        <button type="button" class="snake-link" id="cupRestore">Восстановить</button>
+        <div id="cupFeedback" role="status"></div>
+      </details>
+      <div id="cupNotice" role="status"></div>
+      <div id="cupRestriction" role="status" hidden></div>
+      <button type="button" class="snake-link" id="cupCheck" hidden>Проверить оплату</button>
+    </div>
     <div class="snake-player" id="snakeProfile" hidden>
       <strong id="snakePlayerName"></strong>
       <button type="button" class="snake-link snake-idle" id="snakeChange">Сменить игрока</button>
@@ -533,6 +700,14 @@ html:has(#snake[open]) { overflow: hidden; }
       </div>
       <p id="snakeNameError" role="alert" hidden>Укажи имя и фамилию по 2–20 символов. Можно использовать буквы, дефис, апостроф и пробел.</p>
     </div>
+      <div id="cupShop" class="snake-idle" hidden>
+        <label>Попытки<input type="number" id="cupQty" required inputmode="numeric" min="1" max="100" step="1" value="1"></label>
+        <label>Способ оплаты<select id="cupMethod"></select></label>
+        <small id="cupBreakdown" aria-live="polite"></small>
+        <button type="button" class="snake-play" id="cupBuy" aria-describedby="cupBreakdown cupSafe">Купить</button>
+        <small id="cupSafe" hidden><strong>🔒 Безопасная оплата через ЮMoney</strong>Оплата проходит на официальном сайте ЮMoney. Организатор турнира не получает и не хранит данные вашей банковской карты.</small>
+        <small><strong id="cupSaveNote">После оплаты обязательно сохрани личный код!</strong> Дождись обновления баланса, не плати повторно.</small>
+      </div>
   </form>
   <div class="snake-stats">
     <span>Счёт <b id="snakeScore">0</b></span>
@@ -841,7 +1016,267 @@ trackForm.addEventListener('submit', async event => {
   const scoreList = ranking.querySelector('.snake-scroll');
   const syncMessage = $('snakeSync');
   const localOnly = PREVIEW || location.hostname.endsWith('.github.io');
+  let cupMode = false;
+  const cupUrl = '/api/snake/cup';
+  let cupKey, cup, cupTimer;
+  const cupLink = $('cupOpen');
+  const requestedCup = new URLSearchParams(location.search).get('cup') === '1';
+  function showRules(open) {
+    $('cupInfo').hidden = !open;
+    cupLink.setAttribute('aria-expanded', String(open));
+    $('cupBadge').textContent = open ? 'Свернуть' : 'Скоро · Правила';
+  }
+  function toggleRules(event) {
+    event.preventDefault();
+    showRules($('cupInfo').hidden);
+  }
+  cupLink.addEventListener('click', toggleRules);
+  function enableCup() {
+    if (!$('cupInfo').hidden) showRules(false);
+    cupLink.removeEventListener('click', toggleRules);
+    cupLink.removeAttribute('aria-expanded');
+    cupLink.removeAttribute('aria-controls');
+    cupLink.href = '?cup=1#snakeOpen';
+    $('cupBadge').textContent = 'Открыть турнир';
+    if (!requestedCup || dialog.open) return;
+    cupMode = true;
+    dialog.setAttribute('data-cup','');
+    leaders = [];
+    loaded = false;
+    cupKey = load('abday-cup-key') || Array.from(crypto.getRandomValues(new Uint8Array(32)),
+      n => n.toString(16).padStart(2,'0')).join('');
+    save('abday-cup-key', cupKey);
+    $('cupPanel').hidden = false;
+    $('snakeChange').hidden = true;
+    $('snakeRankingTitle').textContent = 'Рейтинг турнира';
+    $('cupOpen').href = location.pathname + '#snakeOpen';
+    $('cupOpen').textContent = '← Вернуться к бесплатной игре';
+    $('snakeOpen').textContent = 'Открыть турнир';
+    $('snakeOpen').click();
+  }
+
+  async function getCup(extra = {}) {
+    const r = await fetch(cupUrl, {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key:cupKey,...extra}),signal:AbortSignal.timeout(10000)});
+    if (!r.ok) throw new Error('Tournament unavailable');
+    return r.json();
+  }
+
+  let buying = false;
+  function rubles(cents) {
+    return (cents / 100).toFixed(2).replace('.', ',') + ' ₽';
+  }
+  function showPrice() {
+    const qty = Number($('cupQty').value);
+    const valid = Number.isInteger(qty) && qty>=1 && qty<=100;
+    const card = ['demo','card'].includes($('cupMethod').value);
+    $('cupSafe').hidden = $('cupMethod').value !== 'card' || cup?.demo;
+    const base = qty * cup?.unitPrice;
+    const gross = card ? Math.ceil(base * 100 / (100 - cup?.cardFee)) : base;
+    const ready = valid && Number.isSafeInteger(gross) && gross > 0;
+    $('cupBuy').disabled = buying || !ready || !cup?.sales || startStorageMissing();
+    $('cupBreakdown').textContent = ready ? 'Попытки: ' + rubles(base) +
+      (card ? ' · Комиссия с округлением: ' + rubles(gross - base) : '') : '';
+    $('cupBuy').textContent = ready ? (cup?.demo ? 'Тестовая покупка' : 'Оплатить') + ' · ' + rubles(gross) : 'Выбери от 1 до 100';
+    return gross;
+  }
+  $('cupMethod').addEventListener('change',showPrice);
+  function startStorageMissing() { return load('abday-cup-key') !== cupKey; }
+  $('cupQty').addEventListener('input',showPrice);
+  $('cupQty').addEventListener('keydown', event => {
+    if (event.key === 'Enter') event.preventDefault();
+  });
+  let countdown, deadline;
+  function tickCup() {
+    const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+    const clock = [Math.floor(seconds/3600)%24, Math.floor(seconds/60)%60, seconds%60]
+      .map(value => String(value).padStart(2,'0')).join(':');
+    $('cupClock').textContent = Math.floor(seconds/86400) + ' д ' + clock;
+    if (!seconds) {
+      clearInterval(countdown);
+      clearTimeout(cupTimer);
+      start.disabled = true;
+      $('cupShop').hidden = true;
+      $('cupTimeLabel').textContent = 'Подводим итоги';
+      refreshScores();
+    } else if (seconds <= 600 && cup.sales) {
+      cup.sales = false;
+      $('cupShop').hidden = true;
+    }
+  }
+
+  function accessPanel(registered) {
+    const code = $('cupCode');
+    const access = $('cupAccess');
+    // Показываем подсказку при появлении профиля, не раскрывая её заново при каждом обновлении.
+    if (registered && !code.readOnly && !cup.closed) access.open = true;
+    access.hidden = false;
+    $('cupAccessTitle').textContent = !registered ? '🔑 Уже участвовал? Введи личный код'
+      : cup.closed ? '🔑 Личный код' : '🔑 Обязательно сохрани личный код!';
+    $('cupSaveNote').hidden = registered;
+    $('cupHint').textContent = registered
+      ? 'С ним ты восстановишь доступ к своим попыткам и рекорду на другом телефоне, компьютере или в другом браузере.'
+      : 'Вставь код, который сохранил на другом устройстве. Твои попытки и рекорд появятся здесь.';
+    $('cupGuard').hidden = !registered;
+    code.readOnly = registered;
+    code.hidden = registered && code.type !== 'text';
+    $('cupRestore').textContent = registered ? 'Скопировать личный код' : 'Восстановить доступ';
+  }
+  $('cupAccess').addEventListener('toggle', () => {
+    $('cupFeedback').textContent = '';
+    if (!$('cupAccess').open) {
+      $('cupCode').value = '';
+      $('cupCode').type = 'password';
+      $('cupCode').hidden = Boolean(cup?.firstName);
+    }
+  });
+  $('cupRestore').addEventListener('click', async () => {
+    const note = $('cupFeedback');
+    const code = $('cupCode');
+    if (cup.firstName) {
+      try {
+        await navigator.clipboard.writeText(cupKey);
+        note.textContent = 'Код скопирован. Не пересылай его другим игрокам.';
+      } catch {
+        code.hidden = false;
+        code.type = 'text';
+        code.value = cupKey;
+        code.select();
+        note.textContent = 'Скопируй выделенный код и закрой этот раздел.';
+      }
+      return;
+    }
+    const key = code.value.trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(key)) {note.textContent = 'Проверь код.'; return;}
+    try {
+      const restored = await getCup({key});
+      if (!restored.firstName) {note.textContent = 'Игрок не найден.'; return;}
+      if (buying || cup.firstName || load('abday-cup-key') !== cupKey) return;
+      save('abday-cup-key',key);
+      if (load('abday-cup-key') !== key) throw new Error();
+      location.reload();
+    } catch { note.textContent = 'Не удалось восстановить доступ. Попробуй ещё раз.'; }
+  });
+  function displayCup(state) {
+    if (cup?.closed && (!state.closed || (!cup.reviewPending && state.reviewPending))) return;
+    const justClosed = state.closed && !cup?.closed;
+    const justPublished = cup?.reviewPending && !state.reviewPending;
+    if (state !== cup) deadline = performance.now() + state.remainingMs;
+    cup = state;
+    clearTimeout(cupTimer);
+    clearInterval(countdown);
+    leaders = cup.closed && !cup.reviewPending ? cup.scores : [];
+    const canPlay = !cup.blocked && !cup.closed && cup.attempts > 0;
+    dialog.toggleAttribute('data-ready', canPlay);
+    dialog.toggleAttribute('data-final', cup.closed);
+    $('cupFundLabel').textContent = (cup.demo ? 'Демо · ' : '') + 'Призовой фонд';
+    $('cupTotal').textContent = rubles(cup.total);
+    $('cupTimeLabel').textContent = cup.closed ? 'Турнир завершён' : 'До окончания турнира';
+    $('snakeRankingTitle').textContent = cup.reviewPending ? 'Идёт проверка результатов'
+      : cup.closed ? 'Таблица результатов' : '🔒 Рейтинг скрыт';
+    if (cup.closed) {
+      if (dialog.hasAttribute('data-playing')) {
+        clearTimeout(timer);
+        clearTimeout(round?.retry);
+        round = timer = null;
+        dialog.removeAttribute('data-playing');
+        ranking.hidden = false;
+      }
+      if (justClosed || justPublished) {
+        $('cupAccess').open = false;
+        dialog.scrollTop = 0;
+      }
+      $('cupClock').textContent = '5 января · 18:00 МСК';
+      const winner = leaders[0];
+      $('cupFund').hidden = Boolean(winner);
+      $('cupVictory').hidden = !winner;
+      const podium = $('cupPodium').children;
+      for (let i = 1; i < podium.length; i++) {
+        const leader = leaders[i];
+        podium[i].hidden = !leader;
+        podium[i].querySelector('strong').textContent = leader ? leader.firstName + ' ' + leader.lastName : '';
+        podium[i].querySelector('span').textContent = leader ? leader.score + ' очк.' : '';
+      }
+      if (winner) {
+        $('cupVictoryTitle').textContent = winner.mine ? '🏆 Победа за тобой!' : '🏆 Победитель турнира';
+        $('cupChampion').textContent = winner.firstName + ' ' + winner.lastName;
+        $('cupWinningScore').textContent = winner.score;
+        $('cupPrize').textContent = rubles(cup.total);
+      }
+    } else if (dialog.open) {
+      countdown = setInterval(tickCup, 1000);
+      tickCup();
+    }
+    accessPanel(Boolean(cup.firstName));
+    $('cupNotice').textContent = 'Участников: ' + cup.count + (cup.closed ? ''
+      : startStorageMissing() ? ' · Разреши сохранение данных в браузере.'
+      : ' · Осталось попыток: ' + cup.attempts + (cup.sales ? '' : ' · Покупки закрыты'));
+    const restriction = $('cupRestriction');
+    restriction.hidden = !cup.blocked && !cup.disqualified;
+    restriction.textContent = [
+      cup.blocked && 'Профиль заблокирован. Новые покупки и запуск партий недоступны.',
+      cup.disqualified && 'Дисквалификация. Твои результаты не участвуют в рейтинге и розыгрыше фонда.'
+    ].filter(Boolean).join(' ');
+    const methods = $('cupMethod');
+    if (!methods.options.length) {
+      const names = {demo:'Демо без списания',sbp:'СБП',card:'Банковская карта'};
+      for (const id of cup.methods) methods.add(new Option(names[id],id));
+    }
+    $('cupShop').hidden = !cup.sales;
+    $('cupCheck').hidden = cup.closed || cup.demo || !cup.firstName;
+    showPrice();
+    $('cupQty').disabled = !cup.sales || buying;
+    start.disabled = start.hidden = !canPlay || dialog.hasAttribute('data-playing');
+    start.textContent = 'Начать игру · −1 попытка';
+    if (cup.firstName) {
+      player = playerFrom(cup);
+      showPlayer(false);
+      $('snakeCancel').hidden = true;
+    }
+    if (dialog.open && (!cup.closed || cup.reviewPending) && !dialog.hasAttribute('data-playing'))
+      cupTimer = setTimeout(refreshScores, cup.demo && !cup.reviewPending ? 30000 : 10000);
+    renderLeaders();
+  }
+
+  async function enterCup() {
+    if (buying || !cup?.sales || !$('cupQty').reportValidity() || !identity.reportValidity()) return;
+    const who = editor.hidden ? player : playerFrom({firstName:firstInput.value,lastName:lastInput.value});
+    if (!who) { $('snakeNameError').hidden = false; return; }
+    buying = true;
+    const quoted = showPrice();
+    const qty = Number($('cupQty').value), method = $('cupMethod').value;
+    $('cupMethod').disabled = $('cupQty').disabled = true;
+    const order = crypto.randomUUID().replaceAll('-','');
+    try {
+      const state = await getCup({...who, join:true, qty, method, order});
+      displayCup(state);
+      if (state.demo || !dialog.open) return;
+      if (state.redirect) { location.assign(state.redirect); return; }
+      if (!state.receiver || !state.label) return;
+      if (state.amount !== (quoted / 100).toFixed(2)) throw new Error('Price changed');
+      const pay = document.createElement('form');
+      pay.method = 'POST';
+      pay.action = 'https://yoomoney.ru/quickpay/confirm';
+      const fields = {receiver:state.receiver,'quickpay-form':'button', sum:state.amount,
+        paymentType:'AC', label:state.label, successURL:location.origin + location.pathname + '?cup=1'};
+      for (const [name,value] of Object.entries(fields)) {
+        const input = document.createElement('input');
+        input.type='hidden'; input.name=name; input.value=value; pay.append(input);
+      }
+      document.body.append(pay);
+      pay.submit();
+    } catch {
+      $('cupNotice').textContent = 'Не удалось проверить покупку. Обнови страницу перед повторной попыткой.';
+    } finally {
+      buying = false;
+      $('cupMethod').disabled = $('cupQty').disabled = !cup.sales;
+      showPrice();
+    }
+  }
+  $('cupBuy').addEventListener('click',enterCup);
+
   const scoresUrl = '/api/snake/scores';
+  const auditVersion = 1;
   const playerKey = 'abday-snake-player';
   const pendingPrefix = 'abday-snake-pending:';
   const demoKey = 'abday-snake-demo';
@@ -850,7 +1285,37 @@ trackForm.addEventListener('submit', async event => {
   const keys = {ArrowRight: 0, KeyD: 0, ArrowDown: 1, KeyS: 1,
                 ArrowLeft: 2, KeyA: 2, ArrowUp: 3, KeyW: 3};
   let body, food, direction, turns, score, timer, swipe;
-  let seed, randomState, moves;
+  let round, moves;
+  let inputStats, tickStarted;
+
+  // Только управление змейкой. Не записываем текст, координаты и другие нажатия.
+  function trustedControl(event) {
+    if (event.isTrusted) return true;
+    if (dialog.hasAttribute('data-playing') && inputStats.blocked < 65535) {
+      inputStats.blocked++;
+    }
+    return false;
+  }
+
+  function recordTurn() {
+    inputStats.turns++;
+    // Учитываем первую команду после шага. Второй поворот в очереди
+    // и первый ввод после ожидания сети не измеряют реакцию на этот шаг.
+    if (tickStarted === null || turns.length || !moves.length) return;
+    const delay = performance.now() - tickStarted;
+    if (delay < 0 || delay > 250) return;
+    inputStats.samples++;
+    if (delay < 25) inputStats.early++;
+    inputStats.bins[Math.floor(delay / 10)]++;
+  }
+
+  // Старый сервер не принимает дополнительные поля. При повторе запроса
+  // отправляется тот же срез статистики, даже если игра уже продолжилась.
+  function roundReport() {
+    const report = {...round.player, score, runId: round.id, moves};
+    if (round.audit) report.controls = {...inputStats, bins: inputStats.bins.slice()};
+    return report;
+  }
   let player = null;
   let leaders = [];
   let best = 0;
@@ -905,12 +1370,13 @@ trackForm.addEventListener('submit', async event => {
 
   function renderLeaders() {
     const current = editor.hidden ? player : null;
-    const myIndex = leaders.findIndex(row => samePlayer(row, current));
-    best = leaders[myIndex]?.score ?? 0;
-    for (const game of pending.values()) {
-      if (samePlayer(game, current)) best = Math.max(best, game.score);
+    const myIndex = leaders.findIndex(row => cupMode ? row.mine : samePlayer(row, current));
+    best = cupMode ? (cup?.personalBest ?? 0) : (leaders[myIndex]?.score ?? 0);
+    for (const [pendingKey, game] of pending) {
+      if (pendingKey.startsWith(pendingPrefix + 'cup:') === cupMode && samePlayer(game, current)) best = Math.max(best, game.score);
     }
-    if (current) best = Math.max(best, score || 0);
+    if (current && !cupMode) best = Math.max(best, score || 0);
+    if (cupMode && dialog.hasAttribute('data-playing')) best = Math.max(best, score);
     $('snakeBest').textContent = best;
     $('snakeRank').textContent = myIndex >= 0 ? 'Твоё место · ' + (myIndex + 1) : '';
     const rows = document.createDocumentFragment();
@@ -927,6 +1393,13 @@ trackForm.addEventListener('submit', async event => {
     $('snakeLeaders').replaceChildren(rows);
     scoreList.hidden = leaders.length === 0;
     $('snakeEmpty').hidden = leaders.length > 0;
+    if (cupMode) {
+      $('snakeEmpty').textContent = cup?.reviewPending
+        ? 'Турнир завершён. После проверки здесь автоматически появятся победитель и таблица результатов.'
+        : cup?.closed ? 'Нет зачтённых результатов.' :
+        'Твой рекорд: ' + best + ' · 5 января в 18:00 МСК турнир завершится. Итоги появятся сразу или после проверки.';
+      return;
+    }
     $('snakeEmpty').textContent = loaded ? 'Здесь появятся первые рекорды' : 'Загружаем рекорды…';
   }
 
@@ -1003,10 +1476,14 @@ trackForm.addEventListener('submit', async event => {
           rejected = true;
         }
       }
-      leaders = await scoresRequest();
+      if (cupMode) {
+        const state = await getCup();
+        displayCup(state);
+      } else leaders = await scoresRequest();
       loaded = true;
     } catch {
       unavailable = true;
+      if (cupMode && dialog.open) {clearTimeout(cupTimer); cupTimer = setTimeout(refreshScores, 5000);}
     } finally {
       syncing = false;
     }
@@ -1044,9 +1521,9 @@ trackForm.addEventListener('submit', async event => {
         writeJSON(demoKey, leaders);
       }
     } else {
-      const game = {...player, score, seed, moves};
+      const game = roundReport();
       if (endedEarly) game.endedEarly = true;
-      const key = pendingPrefix + Date.now() + '-' + seed;
+      const key = pendingPrefix + (cupMode ? 'cup:' : '') + round.id;
       pending.set(key, game);
       writeJSON(key, game);
     }
@@ -1065,7 +1542,7 @@ trackForm.addEventListener('submit', async event => {
         if (playerFrom(game) && Number.isInteger(game.score)) pending.set(key, game);
       }
     } catch {}
-    if (pending.size) refreshScores();
+    if (pending.size && !requestedCup) refreshScores();
     window.addEventListener('storage', event => {
       if (event.key?.startsWith(pendingPrefix) && event.newValue === null) pending.delete(event.key);
     });
@@ -1095,6 +1572,8 @@ trackForm.addEventListener('submit', async event => {
   function reset() {
     clearTimeout(timer);
     timer = swipe = null;
+    tickStarted = null;
+    inputStats = {blocked: 0, turns: 0, samples: 0, early: 0, bins: Array(26).fill(0)};
     moves = '';
     body = [];
     turns = [];
@@ -1112,16 +1591,18 @@ trackForm.addEventListener('submit', async event => {
 
   function stopPlaying() {
     clearTimeout(timer);
+    clearTimeout(round?.retry);
     timer = swipe = null;
     dialog.removeAttribute('data-playing');
     start.disabled = false;
     start.hidden = ranking.hidden = false;
+    if (cupMode && cup) displayCup(cup);
   }
 
   function finish(message) {
     stopPlaying();
     status.textContent = message;
-    start.textContent = 'Играть снова';
+    start.textContent = cupMode ? 'Играть снова · −1 попытка' : 'Играть снова';
     submitRound();
   }
 
@@ -1129,10 +1610,12 @@ trackForm.addEventListener('submit', async event => {
     if (!dialog.hasAttribute('data-playing')) return;
     stopPlaying();
     if (score > 0) submitRound(true);
+    round = null;
   }
 
   function step() {
     if (!dialog.open) return;
+    tickStarted = performance.now();
     if (turns.length) direction = turns.shift();
     moves += direction;
     const [dx, dy] = directions[direction];
@@ -1157,54 +1640,168 @@ trackForm.addEventListener('submit', async event => {
         if (!occupied.has(i)) free.push(i);
       }
       if (!free.length) return finish('Победа!');
-      // Reproducible food positions let the server verify a completed run.
-      randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
-      const next = free[Math.floor(randomState * free.length / 2**32)];
+      const rank = localOnly ? Math.floor(Math.random() * free.length) : round.food[score - 1];
+      const next = free[rank];
       placeFood(next % size, Math.floor(next / size));
+      if (!localOnly && round.food.length < size * size - 7 && score === round.food.length - 2) {
+        requestFood(round, roundReport());
+      }
     } else {
       body.pop().cell.remove();
     }
     if (moves.length === 60000) return finish('Лимит ходов');
+    if (!localOnly && score === round.food.length && round.food.length < size * size - 7) {
+      tickStarted = null;
+      round.waiting = true;
+      status.textContent = 'Пауза. Ждём сеть…';
+      return;
+    }
+    scheduleStep();
+  }
+
+  function scheduleStep() {
     timer = setTimeout(step, Math.max(90, 190 - score * 4));
   }
 
-  function play() {
-    if (!dialog.open || timer || !player || !editor.hidden) return;
-    seed = randomState = crypto.getRandomValues(new Uint32Array(1))[0];
+  async function roundRequest(path, payload) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch('/api/snake/' + path, {
+        method: 'POST', signal: controller.signal, cache: 'no-store',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      if (!Array.isArray(data.food) || !data.food.length || !data.food.every((n, i) =>
+        Number.isInteger(n) && n >= 0 && n < size * size - 7 - i
+      )) throw new Error('Invalid food');
+      return data;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function requestFood(active, checkpoint) {
+    const current = () => round === active && dialog.hasAttribute('data-playing');
+    try {
+      const data = await roundRequest('food', checkpoint);
+      if (!current()) return;
+      if (data.food.length <= active.food.length) throw new Error('Incomplete batch');
+      active.food = data.food;
+      if (active.waiting) {
+        active.waiting = false;
+        status.textContent = '';
+        scheduleStep();
+      }
+    } catch (error) {
+      if (!current()) return;
+      if (error.message === '400') {
+        stopPlaying();
+        status.textContent = 'Партия недействительна';
+        start.textContent = cupMode ? 'Играть снова · −1 попытка' : 'Играть снова';
+        return;
+      }
+      active.retry = setTimeout(() => requestFood(active, checkpoint), 2000);
+    }
+  }
+
+  async function play() {
+    if (!dialog.open || start.disabled || !player || !editor.hidden || dialog.hasAttribute('data-playing')) return;
+    if (cupMode && (performance.now() >= deadline || !cup?.attempts || cup.closed || cup.blocked || buying)) return;
+    clearTimeout(cupTimer);
+    const active = round = {player};
     dialog.setAttribute('data-playing', '');
     start.hidden = ranking.hidden = true;
     start.disabled = true;
     dialog.scrollTop = 0;
     dialog.focus({preventScroll: true});
-    timer = setTimeout(step, 190);
+    if (!localOnly) {
+      try {
+        const data = await roundRequest('start', cupMode
+          ? {...player, cupKey, spent: cup.spent, audit: auditVersion} : player);
+        if (round !== active || !dialog.open) return;
+        if (!data.runId || data.food.length !== 6) throw new Error('Invalid round');
+        if (cupMode) {
+          cup.attempts = data.attempts;
+          cup.spent++;
+          $('cupNotice').textContent = 'Осталось попыток: ' + cup.attempts;
+        }
+        active.id = data.runId;
+        active.food = data.food;
+        active.audit = data.audit === auditVersion;
+      } catch (error) {
+        if (round !== active || !dialog.open) return;
+        stopPlaying();
+        if (cupMode) refreshScores();
+        status.textContent = error.message === '429' ? 'Подожди минуту перед стартом'
+          : error.message === '400' && cupMode ? 'Обнови страницу перед стартом'
+          : 'Нет связи. Попробуй ещё раз';
+        return;
+      }
+    }
+    scheduleStep();
   }
 
   function steer(next) {
-    if (!dialog.open || !editor.hidden || status.textContent) return;
+    if (!dialog.open || !editor.hidden || status.textContent || (cupMode && !dialog.hasAttribute('data-playing'))) return;
     const last = turns.length ? turns[turns.length - 1] : direction;
     if (Math.abs(next - last) === 2) return;
-    if (next !== last && turns.length < 2) turns.push(next);
-    if (!timer) play();
+    if (next !== last && turns.length < 2) {
+      recordTurn();
+      turns.push(next);
+    }
+    if (!timer && !cupMode) play();
   }
 
   $('snakeOpen').addEventListener('click', () => {
-    player = playerFrom(readJSON(playerKey)) || playerFrom(readJSON('abday-answer')) || player;
+    player = cupMode ? playerFrom(cup) : playerFrom(readJSON(playerKey)) || playerFrom(readJSON('abday-answer')) || player;
     reset();
     showPlayer(!player);
+    if (cupMode) {
+      start.hidden = true;
+      start.disabled = true;
+      if (!cup) {
+        const saved = playerFrom(readJSON(playerKey)) || playerFrom(readJSON('abday-answer'));
+        firstInput.value = saved?.firstName || '';
+        lastInput.value = saved?.lastName || '';
+      }
+    }
     dialog.showModal();
     dialog.scrollTop = 0;
     refreshScores();
   });
+  document.addEventListener('visibilitychange', () => {
+    if (cupMode && dialog.open && !document.hidden) refreshScores();
+  });
+  $('cupCheck').addEventListener('click', async () => {
+    try { displayCup(await getCup({check:true})); }
+    catch { $('cupNotice').textContent = 'Нет ответа от сервиса. Попробуй позже.'; }
+  });
+  async function checkCup() {
+    if (!localOnly) {
+      try {
+        const response = await fetch(cupUrl, {cache:'no-store'});
+        if (response.ok && (await response.json()).enabled === true) return enableCup();
+      } catch {}
+    }
+    if (requestedCup && pending.size) refreshScores();
+    if (requestedCup && !dialog.open) {
+      showRules(true);
+      $('cupInvite').scrollIntoView({block:'center'});
+    }
+  }
+  checkCup();
   $('snakeClose').addEventListener('click', () => {
     saveOnExit();
     dialog.close();
   });
   dialog.addEventListener('cancel', saveOnExit);
   dialog.addEventListener('close', () => {
-    if (!dialog.open) saveOnExit();
+    if (!dialog.open) { clearInterval(countdown); clearTimeout(cupTimer); $('cupAccess').open = false; saveOnExit(); }
   });
   $('snakeChange').addEventListener('click', () => {
-    if (timer) return;
+    if (start.disabled) return;
     reset();
     showPlayer(true);
     firstInput.focus();
@@ -1213,10 +1810,14 @@ trackForm.addEventListener('submit', async event => {
     showPlayer(false);
     start.focus();
   });
+  start.addEventListener('click', event => {
+    if (!event.isTrusted) event.preventDefault();
+  });
   identity.addEventListener('submit', event => {
     event.preventDefault();
-    if (timer || !dialog.open) return;
+    if (!event.isTrusted || start.disabled || !dialog.open || (cupMode && event.submitter !== start)) return;
     if (!editor.hidden) {
+      if (!firstInput.reportValidity() || !lastInput.reportValidity()) return;
       const entered = playerFrom({firstName: firstInput.value, lastName: lastInput.value});
       if (!entered) {
         $('snakeNameError').hidden = false;
@@ -1225,9 +1826,10 @@ trackForm.addEventListener('submit', async event => {
         return;
       }
       player = entered;
-      writeJSON(playerKey, player);
+      if (!cupMode) writeJSON(playerKey, player);
       showPlayer(false);
     }
+    if (cupMode && !cup?.attempts) return;
     reset();
     play();
   });
@@ -1236,26 +1838,27 @@ trackForm.addEventListener('submit', async event => {
     const next = keys[event.code];
     if (next === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (!event.repeat) steer(next);
+    if (trustedControl(event) && !event.repeat) steer(next);
   });
   for (const button of dialog.querySelectorAll('[data-dir]')) {
     const turn = () => steer(Number(button.dataset.dir));
     button.addEventListener('pointerdown', event => {
-      if (event.button === 0) turn();
+      if (event.button === 0 && trustedControl(event)) turn();
     });
     // Клавиатура и экранные дикторы активируют кнопку без pointerdown.
     button.addEventListener('click', event => {
-      if (event.detail === 0) turn();
+      if (event.detail === 0 && trustedControl(event)) turn();
     });
   }
   dialog.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || event.target.closest('button, form, .snake-ranking')) return;
     if (!editor.hidden || (!timer && !event.target.closest('.snake-arena'))) return;
+    if (!trustedControl(event)) return;
     dialog.setPointerCapture(event.pointerId);
     swipe = {x: event.clientX, y: event.clientY, id: event.pointerId};
   });
   function readSwipe(event) {
-    if (swipe?.id !== event.pointerId) return;
+    if (swipe?.id !== event.pointerId || !trustedControl(event)) return;
     const dx = event.clientX - swipe.x;
     const dy = event.clientY - swipe.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 14) return;
@@ -1265,7 +1868,7 @@ trackForm.addEventListener('submit', async event => {
   dialog.addEventListener('pointermove', readSwipe);
   dialog.addEventListener('pointerup', readSwipe);
   dialog.addEventListener('lostpointercapture', event => {
-    if (swipe?.id === event.pointerId) swipe = null;
+    if (event.isTrusted && swipe?.id === event.pointerId) swipe = null;
   });
 })();
 </script></body></html>

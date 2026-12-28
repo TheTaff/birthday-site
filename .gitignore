@@ -1,0 +1,50 @@
+# SQLite databases, journals, and backups
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.db3
+*.sql
+*.dump
+*.bak
+.*-backups/
+backups/
+.abday/
+
+# Private configuration and credentials
+.env
+.env.*
+!.env.example
+admin-password
+yoomoney-secret
+yookassa-secret*
+*_wsgi.py
+*.key
+*.pem
+*.pfx
+
+# Local exports, deployment bundles and previews
+output/
+*.csv
+*.xlsx
+*.log
+*.zip
+*.7z
+*.tar*
+admin-cup-preview.png
+update_snake_*.py
+AGENTS.md
+README.txt
+.vercel/
+
+# Local tools
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
