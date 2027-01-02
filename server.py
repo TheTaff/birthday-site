@@ -1,6 +1,7 @@
 """Birthday site: standard-library Python 3.10+ and SQLite."""
 import base64, csv, hmac, html, io, json, os, re, sqlite3, unicodedata
 import hashlib, secrets, tempfile, time, zlib
+from math import ceil
 from collections import deque
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone, timedelta
@@ -8,18 +9,25 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
-from urllib.parse import parse_qs, urlsplit, urlencode, quote
+from urllib.parse import parse_qs, urlsplit, urlencode, quote, unquote
 from wsgiref.util import FileWrapper
 ROOT=Path(__file__).resolve().parent
 DB=Path(os.environ.get('DB_PATH', ROOT/'guests.sqlite3'))
 ADMIN=os.environ.get('ADMIN_PASSWORD','')
+ADMIN_FAILURE_LIMIT = 3
+ADMIN_WINDOW = 15 * 60
 STATIC = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
     '/assets/loft.jpg': ('assets/loft.jpg', 'image/jpeg'),
+    '/assets/snowman.webp': ('assets/snowman.webp', 'image/webp'),
     '/assets/dynasty.mp3': ('assets/dynasty.mp3', 'audio/mpeg'),
     '/assets/playlist-cover.png': ('assets/playlist-cover.png', 'image/png'),
 }
+for mp3 in (ROOT / 'assets').glob('[0-9]*_*.mp3'):
+    if mp3.is_file() and not mp3.is_symlink():
+        STATIC['/assets/' + mp3.name] = ('assets/' + mp3.name, 'audio/mpeg')
+
 GUEST_COLUMNS = 'rowid AS id, token, first_name, last_name, status, arrival, updated'
 TRACK_COLUMNS = 'id, track, url, karaoke, created'
 SCORE_COLUMNS = 'id, first_name, last_name, score, achieved_at'
@@ -97,6 +105,27 @@ padding:18px 0;overflow-wrap:anywhere;line-height:1.45}
 .risk{display:inline-block;padding:3px 8px;border-radius:8px;font-size:15px;
 background:#bb8bff21;color:#dbbdff;white-space:nowrap;vertical-align:middle}
 .risk.medium{background:#ffca681c;color:#ffda8b}.risk.high{background:#ff709b26;color:#ffb5c3}
+.audit{background:linear-gradient(145deg,#241839,#110c20);border:1px solid #bb8bff45;
+border-radius:16px;padding:14px;min-width:0;overflow-wrap:anywhere;line-height:1.4}
+.audit header,.audit section{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.audit header{font-size:17px;font-weight:bold}.audit header .risk{font-size:20px}
+.audit meter{display:block;width:100%;height:12px;margin:6px 0 10px;appearance:none;background:#ffffff12;border:0;border-radius:6px}
+.audit meter::-webkit-meter-bar{background:transparent;border:0}
+.audit meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#af8bff,#ff92cc);border-radius:6px}
+.audit meter::-moz-meter-bar{background:linear-gradient(90deg,#af8bff,#ff92cc);border-radius:6px}
+.audit section{padding:10px 0;border-top:1px solid #ffffff14;font-size:14px}
+.audit section small{flex:1 0 100%;font-size:13px}.audit .risk{font-size:12px}
+.audit .clear{color:#93e8cb;background:#68ddb518}.audit .unknown{background:#ffffff08;color:#c2b9d1}
+.audit footer{font-size:12px;color:#c7badc;margin-top:8px}.queue .audit{max-width:540px}
+.audit .signals{margin-top:12px;border:1px solid #bb8bff45;border-radius:12px;
+padding:10px 12px;background:#0d091966;font-size:13px;color:#d4cae5}
+.signals summary{font-weight:bold;font-size:15px;color:#dbbdff;cursor:pointer;padding:4px 0}
+.signals summary .risk{margin:4px 0}.signals b{color:#f8f5ff}
+.timing{font-variant-numeric:tabular-nums}
+.timing small{display:block;color:#bfaed8;margin-top:4px}
+.timing .short{color:#ffda8b;background:#ffca680d}
+.timing .delay{color:#b6caff;background:#8eb2ff0d}
+.timing button{min-height:44px}
 .queue .run>div:first-child{flex:1 1 420px;min-width:0}.queue .run p{margin:6px 0}
 .queue-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .backups .run strong,.backups .run small{display:block}
@@ -140,6 +169,9 @@ def db():
 
 
 with db() as c:
+    c.execute('CREATE TABLE IF NOT EXISTS admin_failures (client TEXT NOT NULL, failed REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS admin_failures_time ON admin_failures(failed)')
+    c.execute('CREATE INDEX IF NOT EXISTS admin_failures_client ON admin_failures(client)')
     c.execute('CREATE TABLE IF NOT EXISTS guests (token TEXT PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL, status TEXT NOT NULL, arrival TEXT NOT NULL, updated TEXT NOT NULL)')
     c.execute('''
         CREATE TABLE IF NOT EXISTS track_requests (
@@ -187,6 +219,22 @@ with db() as c:
             label TEXT PRIMARY KEY, entry TEXT NOT NULL, qty INTEGER NOT NULL CHECK(qty BETWEEN 1 AND 100),
             method TEXT NOT NULL, created REAL NOT NULL, provider_id TEXT UNIQUE, op TEXT UNIQUE);
         CREATE INDEX IF NOT EXISTS cup_orders_entry ON cup_orders(entry);
+        CREATE TABLE IF NOT EXISTS cup_cash_access (
+            entry TEXT PRIMARY KEY, requested REAL NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('pending','approved','denied')));
+        CREATE INDEX IF NOT EXISTS cup_cash_requested ON cup_cash_access(requested);
+        CREATE TABLE IF NOT EXISTS cup_cash (
+            label TEXT PRIMARY KEY REFERENCES cup_orders(label),
+            amount INTEGER NOT NULL CHECK(amount > 0),
+            settled INTEGER NOT NULL DEFAULT 0 CHECK(settled IN (0,1)));
+        CREATE VIEW IF NOT EXISTS cup_funding AS
+            SELECT e.key_hash, coalesce(e.paid,0) online,
+                   coalesce(sum(d.amount),0) cash,
+                   coalesce(sum(d.amount*d.settled),0) settled
+            FROM cup_entries e
+            LEFT JOIN cup_orders o ON o.entry=e.key_hash AND o.method='cash'
+            LEFT JOIN cup_cash d ON d.label=o.label
+            GROUP BY e.key_hash;
         CREATE TABLE IF NOT EXISTS cup_rounds (run_id TEXT PRIMARY KEY, entry TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS cup_rounds_entry ON cup_rounds(entry);
         CREATE TABLE IF NOT EXISTS snake_review (
@@ -374,14 +422,90 @@ def publication_state(c):
     return (row['id'], row['action']=='pause') if row else (0, False)
 
 
+def published_winner(c):
+    if time.time() < CUP_END or publication_state(c)[1]:
+        return None
+    leader = c.execute(CUP_STANDINGS + ' LIMIT 1').fetchone()
+    return leader['key_hash'] if leader else None
+
+
+def cash_access(c, entry):
+    row = c.execute('SELECT status FROM cup_cash_access WHERE entry=?', (entry,)).fetchone()
+    return row['status'] if row else None
+
+
+def cash_order(c, order, data):
+    # Confirm the cumulative amount under the same lock as the attempt credit.
+    # A duplicate order is a no-op, a stale confirmation from another tab fails.
+    if cash_access(c, order['entry']) != 'approved':
+        raise ValueError()
+    if order['op'] is not None:
+        return
+    amount = PRICE * order['qty']
+    existing = c.execute('SELECT cash FROM cup_funding WHERE key_hash=?',
+                         (order['entry'],)).fetchone()['cash']
+    confirmed = data.get('confirmCash')
+    if type(confirmed) is not int or confirmed != existing + amount:
+        raise ValueError()
+    label = order['label']
+    c.execute('INSERT INTO cup_cash(label,amount) VALUES(?,?)', (label, amount))
+    # balance() counts fulfilled orders. Never insert an IOU as a provider payment.
+    c.execute('UPDATE cup_orders SET op=? WHERE label=?', ('cash:'+label, label))
+
+
+def rename_cup_player(digest, data):
+    if set(data) != {'key','rename','firstName','lastName','previousFirst','previousLast'} or data['rename'] is not True:
+        raise ValueError()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        now = time.time()
+        row = c.execute('SELECT key_hash,first,last FROM cup_entries WHERE key_hash=?', (digest,)).fetchone()
+        if not row or now >= CUP_END or player_controls(c, digest)['blocked']:
+            raise ValueError()
+        if (row['first'], row['last']) != (data['previousFirst'], data['previousLast']):
+            raise ValueError()
+        changes = c.execute("""SELECT count(*) FROM cup_admin_log
+            WHERE entry=? AND category='name' AND actor='player' AND created>?""", (digest,now-60)).fetchone()[0]
+        if changes >= 3:
+            raise StartLimit()
+        fields = dict(action='rename', first=data['firstName'], last=data['lastName'])
+        change, query, args, inverse, _ = player_change(c, row, fields)
+        c.execute(query, args)
+        c.execute('''INSERT INTO cup_admin_log
+            (entry,player_name,created,actor,action,category,description,reason,inverse)
+            VALUES(?,?,?,'player','rename','name',?,?,?)''',
+            (digest, f"{row['first']} {row['last']}", now, change,
+             'Игрок самостоятельно исправил имя в профиле.',json.dumps(inverse)))
+
+
 def cup_status(data):
     key = data.get('key', '')
     if not re.fullmatch('[a-f0-9]{64}', key):
         raise ValueError()
     digest = hashlib.sha256(key.encode()).hexdigest()
     methods = ['demo'] if CUP_DEMO else (['sbp'] if SBP_ENABLED else []) + (['card'] if CARD_ENABLED else [])
+    if not CUP_DEMO:
+        methods.append('cash')
     result = dict(demo=CUP_DEMO, methods=methods, unitPrice=PRICE, cardFee=CARD_FEE_PERCENT)
-    if data.get('join'):
+    if 'rename' in data:
+        rename_cup_player(digest, data)
+    elif data.get('requestCash'):
+        if CUP_DEMO or data.get('join') or data['requestCash'] is not True:
+            raise ValueError()
+        first, last = snake_name(data['firstName']), snake_name(data['lastName'])
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            now = time.time()
+            if now >= CUP_END - 600 or player_controls(c, digest)['blocked']:
+                raise ValueError()
+            if not cash_access(c, digest):
+                if c.execute('SELECT count(*) FROM cup_cash_access WHERE requested>?',(now-60,)).fetchone()[0] >= 100:
+                    raise StartLimit()
+                c.execute('''INSERT INTO cup_entries(key_hash,label,first,last,created)
+                             VALUES(?,?,?,?,?) ON CONFLICT(key_hash) DO NOTHING''',
+                          (digest,'request_'+digest[:32],first,last,now))
+                c.execute("INSERT INTO cup_cash_access VALUES(?,?,'pending')", (digest, now))
+    elif data.get('join'):
         first, last = snake_name(data['firstName']), snake_name(data['lastName'])
         qty, method, nonce = data['qty'], data['method'], data['order']
         if type(qty)!=int or not 1<=qty<=100 or method not in methods or not re.fullmatch('[a-f0-9]{32}',nonce):
@@ -401,7 +525,9 @@ def cup_status(data):
             order = c.execute('SELECT * FROM cup_orders WHERE label=?',(label,)).fetchone()
             if order['qty']!=qty or order['method']!=method or order['entry']!=digest:
                 raise ValueError()
-            if CUP_DEMO:
+            if method == 'cash':
+                cash_order(c, order, data)
+            elif CUP_DEMO:
                 credit(c,'demo:'+label,label,checkout_total(qty,method),qty*PRICE,'demo')
         if not order['op'] and method=='card':
             gross = checkout_total(qty, method)
@@ -428,21 +554,28 @@ def cup_status(data):
         now = time.time()
         closed = now >= CUP_END
         pending_review = closed and publication_state(c)[1]
-        row = c.execute('SELECT * FROM cup_entries WHERE key_hash=?',(digest,)).fetchone()
+        row = c.execute('SELECT rowid AS id,* FROM cup_entries WHERE key_hash=?',(digest,)).fetchone()
         controls = player_controls(c, digest)
-        total, count = c.execute('SELECT coalesce(sum(paid),0),count(paid) FROM cup_entries').fetchone()
+        total, count, deferred, personal, settled = c.execute('''
+            SELECT coalesce(sum(online+cash),0),count(CASE WHEN online+cash>0 THEN 1 END),
+                   coalesce(sum(cash),0),coalesce(max(CASE WHEN key_hash=? THEN cash END),0),
+                   coalesce(max(CASE WHEN key_hash=? THEN settled END),0)
+            FROM cup_funding''', (digest,digest)).fetchone()
         scores = []
         if closed and not pending_review:
             scores = [dict(firstName=r['first'], lastName=r['last'], score=r['score'], mine=r['key_hash']==digest)
                       for r in c.execute(CUP_STANDINGS)]
         left, spent = balance(c,digest,controls)
         result.update(total=total,count=count,scores=scores,closed=closed,reviewPending=pending_review,
+                      deferred=deferred,cashTotal=personal,cashSettled=settled,
+                      cashDue=0 if scores and scores[0]['mine'] else personal-settled,
                       sales=now<CUP_END-600 and not controls['blocked'],
                       blocked=bool(controls['blocked']),disqualified=bool(controls['excluded']),
                       attempts=left,spent=spent,personalBest=row['score'] if row else None,
                       remainingMs=max(0, int((CUP_END-now)*1000)))
         if row:
-            result.update(firstName=row['first'],lastName=row['last'])
+            result.update(firstName=row['first'],lastName=row['last'],profileId=row['id'],
+                          cashAccess=cash_access(c,digest))
         return result
 
 
@@ -528,11 +661,17 @@ def start_snake(data):
             SELECT count(*), count(CASE WHEN first_key=? AND last_key=? THEN 1 END)
             FROM snake_runs WHERE started > ?
         ''', (*keys, now - 60)).fetchone()
+        # A profile keeps its start limit across spelling corrections.
+        if ticket and c.execute('''SELECT count(*) FROM cup_rounds cr
+                JOIN snake_runs r ON r.id=cr.run_id WHERE cr.entry=? AND r.started>?''',
+                (digest, now-60)).fetchone()[0] >= 20:
+            raise StartLimit()
         if personal >= 20 or total >= 300:
             raise StartLimit()
         c.execute('INSERT INTO snake_runs(id,first_key,last_key,started,food) VALUES (?,?,?,?,?)',
                   (run_id, *keys, now, json.dumps(food)))
-    return dict(runId=run_id, food=food, attempts=left-1 if ticket else None, audit=SNAKE_AUDIT_VERSION)
+    return dict(runId=run_id, food=food, attempts=left-1 if ticket else None,
+                audit=SNAKE_AUDIT_VERSION, signals=1)
 
 
 def has_turn_choice(x, y, dx, dy, fx, fy, occupied, tail, size):
@@ -545,6 +684,24 @@ def has_turn_choice(x, y, dx, dy, fx, fy, occupied, tail, size):
     return (dx * fx + dy * fy <= 0 and open_step(dx, dy)
             and any(vx * fx + vy * fy > 0 and open_step(vx, vy)
                     for vx, vy in ((dy, -dx), (-dy, dx))))
+
+
+def body_fork(head, forward, food, occupied, tail, size):
+    """Relative food sector when the body blocks forward and both turns are legal."""
+    dx, dy = forward
+    x, y = head % size, head // size
+    ahead = head + dx + dy*size
+    if not (0 <= x+dx < size and 0 <= y+dy < size) or ahead == tail or ahead not in occupied:
+        return None
+    for sign in (-1, 1):
+        nx, ny = x - sign*dy, y + sign*dx
+        cell = ny*size + nx
+        if not (0 <= nx < size and 0 <= ny < size) or (cell in occupied and cell != tail):
+            return None
+    fx, fy = food % size - x, food // size - y
+    def sector(value):
+        return '+' if value > 0 else '-' if value < 0 else '0'
+    return sector(dx*fx + dy*fy) + sector(dx*fy - dy*fx)
 
 
 def replay_snake(food_order, moves, *, ended_early=False, metrics=None):
@@ -561,8 +718,9 @@ def replay_snake(food_order, moves, *, ended_early=False, metrics=None):
     direction = score = duration = 0
     if metrics is None:
         metrics = {}
-    metrics.update(turns=0, direct=0, streak=0, choices=0, immediate=0,
+    metrics.update(turns=0, direct=0, streak=0, choices=0, immediate=0, long_direct=0, forks={},
                    apples=[food], outcome='limit')
+    last_fork = 0
     streak = 0
     can_choose = False
     last_meal, distance = 0, 4
@@ -571,6 +729,13 @@ def replay_snake(food_order, moves, *, ended_early=False, metrics=None):
         if abs(move - direction) == 2:
             raise ValueError('Reverse move')
         metrics['turns'] += move != direction
+        # At most one independent observation per apple. Skip forced turns and walls.
+        if move != direction and score > last_fork:
+            sector = body_fork(snake[0], directions[direction], food, occupied, snake[-1], size)
+            if sector is not None:
+                counts = metrics['forks'].setdefault(sector, [0, 0])
+                counts[(move-direction) % 4 == 1] += 1
+                last_fork = score
         direction = move
         dx, dy = directions[direction]
         x = snake[0] % size + dx
@@ -594,6 +759,9 @@ def replay_snake(food_order, moves, *, ended_early=False, metrics=None):
             # Only count routes that attain the geometric lower bound.
             if score > 1 and step - last_meal == distance:
                 metrics['direct'] += 1
+                # The snake starts with six cells. This route started before this apple.
+                if len(snake) - 1 >= 30:
+                    metrics['long_direct'] += 1
                 streak += 1
                 metrics['streak'] = max(metrics['streak'], streak)
             else:
@@ -637,17 +805,106 @@ def check_controls(stats, turns):
             and sum(bins[:2]) <= stats['early'] <= sum(bins[:3]))
 
 
+def valid_signals(value, steps, turns, previous=None):
+    """Optional browser observations. Never persist free text or reject a game on this basis."""
+    counts = ('holds', 'peakCount', 'hiddenSteps', 'hiddenTurns')
+    if not isinstance(value, dict) or set(value) != {*counts, 'peakBin', 'changed', 'webdriver', 'scripts'}:
+        return False
+    if type(value['changed']) is not bool or type(value['webdriver']) not in (bool, type(None)):
+        return False
+    scripts = value['scripts']
+    if scripts is not None and (type(scripts) is not int or not 0 <= scripts <= 255):
+        return False
+    if any(type(value[k]) is not int or value[k] < 0 for k in (*counts, 'peakBin')):
+        return False
+    if (value['hiddenSteps'] > steps or value['hiddenTurns'] > turns + 2
+            or not value['peakCount'] <= value['holds'] <= turns + 2
+            or value['peakBin'] >= 50 or (not value['peakCount'] and value['peakBin'])):
+        return False
+    if previous:
+        if any(value[k] < previous[k] for k in counts):
+            return False
+        if (previous['changed'] and not value['changed'] or previous['webdriver'] != value['webdriver']
+                or (previous['scripts'] or 0) > (scripts or 0)
+                or value['peakCount'] - previous['peakCount'] > value['holds'] - previous['holds']):
+            return False
+    return True
+
+
+def uniform_holds(signals):
+    return signals['holds'] >= 30 and signals['peakCount'] * 10 >= signals['holds'] * 9
+
+
+def signal_notes(signals):
+    notes = []
+    if signals:
+        if signals['webdriver']:
+            notes.append('Браузер сообщил об управлении через WebDriver')
+        if signals['changed']:
+            notes.append('Изменились функции игры или браузера')
+        if uniform_holds(signals):
+            notes.append('Однообразная длительность нажатий')
+        if signals['hiddenTurns'] >= 3:
+            notes.append('Несколько поворотов в скрытой вкладке')
+    return notes
+
+
+def input_segment(stats, old):
+    """Subtract cumulative counters so the same turns never count in two segments."""
+    bins = [a-b for a,b in zip(stats['bins'], old['bins'])] if old else stats['bins']
+    if min(bins) < 0:
+        return None
+    n = sum(bins)
+    if n < 12:
+        return None
+    peak = max(range(25), key=lambda i: bins[i]+bins[i+1])
+    return [n, peak if (bins[peak]+bins[peak+1])*100 >= 85*n else None]
+
+
+def behavior_summary(info, score, direct):
+    segments = info.get('segments', [])
+    peaks = [i for _,i in segments if i is not None]
+    stable = max((peaks.count(i) for i in set(peaks)), default=0)
+    long_routes = max(0, score-24)
+    late = info.get('long_direct', 0)
+    groups = [pair for pair in info.get('forks', {}).values() if sum(pair) >= 4]
+    decisions = sum(map(sum, groups))
+    common = sum(map(max, groups))
+    enough = len(groups) >= 3 and decisions >= 24
+    return dict(stable=stable, segments=len(segments), long_routes=long_routes,
+                groups=len(groups), decisions=decisions, common=common, enough=enough,
+                steady=len(segments) >= 3 and stable*100 >= 90*len(segments),
+                efficient=long_routes >= 16 and late*100 >= 95*long_routes and direct-late >= 20,
+                uniform=enough and common*100 >= 96*decisions)
+
+
 def review_snake(c, data, metrics, *, checkpoint, cup, now, record_at=None):
     """Persist observations only after replay validation, in the same transaction."""
-    previous = c.execute('SELECT flags,controls FROM snake_review WHERE run_id=?',
+    previous = c.execute('''SELECT a.flags,a.controls,p.analysis FROM snake_review a
+                            LEFT JOIN snake_replays p ON p.run_id=a.run_id WHERE a.run_id=?''',
                          (data['runId'],)).fetchone()
     flags = set(json.loads(previous['flags'])) if previous else set()
     old = json.loads(previous['controls']) if previous and previous['controls'] else None
     stats = data.get('controls')
+    prior = json.loads(previous['analysis']) if previous and previous['analysis'] else {}
+    segments = prior.get('segments', [])
+    signals = prior.get('signals')
+    if 'signals' in data or signals is not None:
+        if valid_signals(data.get('signals'), len(data['moves']), metrics['turns'], signals):
+            signals = data['signals']
+        else:
+            metrics['signalsIncomplete'] = True
+        if signals:
+            metrics['signals'] = signals
+            flags.difference_update(signal_notes(prior.get('signals')))
+            flags.update(signal_notes(signals))
     if not check_controls(stats, metrics['turns']):
         flags.add('Нет статистики ввода' if stats is None else 'Несогласованные данные ввода')
         stats = old
     else:
+        segment = input_segment(stats, old)
+        if segment:
+            segments.append(segment)
         if old and (any(stats[k] < old[k] for k in ('turns','blocked','samples','early'))
                     or any(a < b for a,b in zip(stats['bins'], old['bins']))):
             flags.add('Счётчики уменьшились')
@@ -671,6 +928,14 @@ def review_snake(c, data, metrics, *, checkpoint, cup, now, record_at=None):
         flags.add('Длинная серия кратчайших путей')
     if metrics['choices'] >= 16 and metrics['immediate'] * 100 >= 90 * metrics['choices']:
         flags.add('Почти всегда поворот к новой еде на первом шаге')
+    metrics['segments'] = segments
+    behavior = behavior_summary(metrics, data['score'], metrics['direct'])
+    if behavior['steady']:
+        flags.add('Одинаковый ритм на нескольких отрезках')
+    if behavior['efficient']:
+        flags.add('Кратчайшие пути при разной длине змейки')
+    if behavior['uniform']:
+        flags.add('Повторяющийся выбор при обходе тела')
     expires = CUP_END + 14 * 86400 if cup else now + RUN_TTL
     c.execute('''INSERT INTO snake_review
         (run_id,checked,expires,finished,score,steps,turns,direct,controls,flags,record_at)
@@ -690,7 +955,10 @@ def save_replay(c, data, metrics, duration, started, checked, checkpoint):
                          (data['runId'],)).fetchone()
     timeline = json.loads(previous['timeline']) if previous else []
     timeline.append([len(data['moves']), data['score'], duration, round((checked - started)*1000)])
-    analysis = {key: metrics[key] for key in ('streak', 'choices', 'immediate')}
+    analysis = {key: metrics[key] for key in ('streak', 'choices', 'immediate', 'long_direct', 'forks', 'segments')}
+    for key in ('signals', 'signalsIncomplete'):
+        if key in metrics:
+            analysis[key] = metrics[key]
     c.execute('''INSERT INTO snake_replays(run_id,moves,apples,outcome,analysis,timeline)
                  VALUES(?,?,?,?,?,?)
                  ON CONFLICT(run_id) DO UPDATE SET moves=excluded.moves, apples=excluded.apples,
@@ -701,7 +969,7 @@ def save_replay(c, data, metrics, duration, started, checked, checkpoint):
 
 
 def verify_snake(data, *, checkpoint=False):
-    if set(data) - {'runId', 'moves', 'firstName', 'lastName', 'score', 'endedEarly', 'token', 'controls'}:
+    if set(data) - {'runId', 'moves', 'firstName', 'lastName', 'score', 'endedEarly', 'token', 'controls', 'signals'}:
         raise ValueError('Unexpected fields')
     first, last = snake_name(data['firstName']), snake_name(data['lastName'])
     first_key, last_key = first.casefold(), last.casefold()
@@ -1059,7 +1327,7 @@ if (initialStep) el('board').scrollIntoView({block:'start'});
 '''
 
 REPLAY_COLUMNS = '''
-    SELECT p.id AS replay_id, p.outcome, p.analysis, p.moves, a.*,
+    SELECT p.id AS replay_id, p.outcome, p.analysis, p.moves, p.timeline, a.*,
            cr.entry, coalesce(e.first,r.first_key) AS first, coalesce(e.last,r.last_key) AS last
 '''
 REPLAY_JOIN = '''
@@ -1109,54 +1377,144 @@ def replay_features(row):
                 peak=rhythm_window(stats), info=json.loads(row['analysis']))
 
 
+def server_timing(timeline):
+    """Compare successive server observations. Network jitter can shorten a gap."""
+    intervals = []
+    prev_step = prev_score = prev_duration = prev_elapsed = 0
+    for step, score, duration, elapsed in timeline:
+        # Closing on the checkpoint itself can send the exact same prefix again.
+        if step == prev_step and duration == prev_duration and score == prev_score:
+            continue
+        expected, observed = duration-prev_duration, elapsed-prev_elapsed
+        if step <= prev_step or score < prev_score or expected <= 0 or observed < 0:
+            return []
+        delta = observed-expected
+        # Descriptive thresholds only. Never reject a round or add risk points here.
+        kind = 'normal'
+        if delta >= max(2000, expected * 0.25):
+            kind = 'delay'
+        elif -delta >= max(500, expected * 0.10):
+            kind = 'short'
+        intervals.append(dict(start=prev_step, end=step, before=prev_score, score=score,
+                              expected=expected, observed=observed, delta=delta,
+                              duration=duration, elapsed=elapsed, kind=kind))
+        prev_step, prev_score, prev_duration, prev_elapsed = step, score, duration, elapsed
+    return intervals
+
+
+def timing_indicator(intervals):
+    if not intervals:
+        return 'unknown', 'Нет данных', 'Нет сопоставимых отметок времени.'
+    short = sum(i['kind'] == 'short' for i in intervals)
+    delays = sum(i['kind'] == 'delay' for i in intervals)
+    detail = f'Участков · {len(intervals)}. Короче расчёта · {short}. С задержкой · {delays}.'
+    if short or delays:
+        return 'medium' if short >= 2 else 'unknown', 'Есть перепады', detail + ' Возможна задержка сети.'
+    if len(intervals) == 1:
+        return 'unknown', 'Один участок', 'Для сравнения нужен ещё один участок.'
+    return 'clear', 'Без перепадов', detail
+
+
 def risk_assessment(row, features, history):
     """Manual review priority, never an input to game validation or ranking."""
-    reasons = []
+    reasons, indicators = [], []
     flags = json.loads(row['flags'])
-    info = features['info']
-    stats = features['stats']
+    info, stats = features['info'], features['stats']
     routes = max(0, row['score']-1)
     peak = features['peak']
-    # Correlated observations share one weight per group.
-    if 'Счётчики уменьшились' in flags or 'Несогласованные данные ввода' in flags:
-        reasons.append((15, 'Противоречия в счётчиках ввода'))
-    elif 'Программный ввод заблокирован' in flags:
-        reasons.append((10 if stats and stats['blocked'] >= 3 else 5,
-                        'Браузер заблокировал программный ввод'))
-    if peak is not None:
-        reasons.append((25, f'Не менее 90% команд в интервале {peak*10}–{min(250, peak*10+20)} мс'))
-    elif stats and stats['samples'] >= 24:
-        if max(stats['bins'])*100 >= 80*stats['samples']:
-            reasons.append((20, 'Не менее 80% команд в одном интервале 10 мс'))
-        elif stats['early']*100 >= 85*stats['samples']:
-            reasons.append((15, 'Не менее 85% команд в первые 25 мс после шага'))
-    if routes >= 24 and row['direct']*100 >= 95*routes:
-        reasons.append((15, f'Кратчайший путь в {row["direct"]} из {routes} случаев'))
-    elif info['streak'] >= 20:
-        reasons.append((10, f'Серия кратчайших путей · {info["streak"]}'))
-    if info['choices'] >= 16 and info['immediate']*100 >= 90*info['choices']:
-        reasons.append((15, f'Поворот к новой еде на первом шаге · {info["immediate"]} из {info["choices"]}'))
 
-    matching = None
-    positions = None
+    def indicator(title, detail, points=0, reason=None, *, enough=True):
+        if points:
+            reasons.append((points, reason))
+        indicators.append((title, detail, points, enough))
+
+    samples = stats['samples'] if stats else 0
+    behavior = behavior_summary(info, row['score'], row['direct'])
+    stable, segments = behavior['stable'], behavior['segments']
+    rhythm = f'Замеров · {samples}'
+    if segments:
+        rhythm += f'. Отрезков с одним и тем же узким интервалом · {stable}/{segments}.'
+    # A stable rhythm and a narrow overall peak are correlated. Never add them twice.
+    weight, note = 0, None
+    if behavior['steady']:
+        weight, note = 25, f'Одинаковый узкий интервал ввода на {stable} из {segments} отрезков'
+    elif peak is not None:
+        weight, note = 25, f'Не менее 90% команд в интервале {peak*10}–{min(250, peak*10+20)} мс'
+    elif samples >= 24 and max(stats['bins'])*100 >= 80*samples:
+        weight, note = 20, 'Не менее 80% команд в одном интервале 10 мс'
+    elif samples >= 24 and stats['early']*100 >= 85*samples:
+        weight, note = 15, 'Не менее 85% команд в первые 25 мс после шага'
+    indicator('Ритм управления', rhythm, weight, note, enough=samples >= 24)
+
+    weight, note = 0, None
+    route_detail = f'Кратчайшие пути · {fraction(row["direct"], routes)}'
+    long_routes = behavior['long_routes']
+    if 'long_direct' in info and long_routes:
+        late = info['long_direct']
+        early = row['direct']-late
+        route_detail = (f'Кратчайшие пути при длине до 30 клеток · {early}/23. '
+                        f'От 30 клеток · {late}/{long_routes}.')
+        if behavior['efficient']:
+            weight, note = 15, 'Почти все пути остаются кратчайшими и при длинной змейке'
+    if routes >= 24 and row['direct']*100 >= 95*routes:
+        weight, note = 15, f'Кратчайший путь в {row["direct"]} из {routes} случаев'
+    elif not weight and info['streak'] >= 20:
+        weight, note = 10, f'Серия кратчайших путей · {info["streak"]}'
+    indicator('Маршруты и рост змейки', route_detail, weight, note, enough=routes >= 20)
+
+    choices, immediate = info['choices'], info['immediate']
+    quick = choices >= 16 and immediate*100 >= 90*choices
+    indicator('Выбор пути к еде', f'Поворот на первом шаге · {fraction(immediate, choices)}',
+              15 if quick else 0, f'Поворот к новой еде на первом шаге · {immediate} из {choices}',
+              enough=choices >= 16)
+
+    # Compare only recurring situations within this replay, never forced moves.
+    groups, decisions = behavior['groups'], behavior['decisions']
+    common_turns, uniform = behavior['common'], behavior['uniform']
+    detail = (f'Групп похожих ситуаций · {groups}. Выбор преобладающей стороны · '
+              f'{common_turns}/{decisions}.' if groups else 'Мало повторяющихся ситуаций с двумя выходами.')
+    if 'forks' not in info:
+        detail = 'Для этой записи разбивка по ситуациям недоступна.'
+    indicator('Обход собственного тела', detail, 10 if uniform else 0,
+              f'Повторяется выбор стороны при обходе тела · {common_turns} из {decisions}', enough=behavior['enough'])
+
+    matching = positions = None
     for old in history:
-        if not old['windows']:
-            continue
         common = next((block for block in features['windows'] if block in old['windows']), None)
         if common is not None:
             matching = old['id']
             positions = (features['windows'][common]+1, old['windows'][common]+1)
-            reasons.append((20, f'48 ходов подряд совпали с повтором №{matching}'))
             break
     if not matching and features['repeat']:
         positions = features['repeat']
-        reasons.append((10, 'В этой партии повторились 48 ходов подряд'))
-    if peak is not None:
-        same = sum(old['peak'] == peak for old in history)
-        if same:
-            reasons.append((10, f'Такой же узкий интервал ввода в предыдущих партиях · {same}'))
-    return dict(points=min(100, sum(weight for weight,_ in reasons)), reasons=reasons,
-                matching=matching, positions=positions, compared=len(history))
+    if positions:
+        note = (f'48 ходов подряд совпали с повтором №{matching}' if matching
+                else 'В этой партии повторились 48 ходов подряд')
+        indicator('Повтор маршрута', note, 20 if matching else 10, note)
+    comparable = [old for old in history if old['stats'] and old['stats']['samples'] >= 24]
+    same = sum(old['peak'] == peak for old in comparable) if peak is not None else 0
+    comparison = ('Сравнение партий доступно только в турнире.' if not row['entry']
+                  else 'Пока нет прошлых партий с достаточным числом замеров.' if not comparable
+                  else 'В этой партии меньше 24 замеров.' if samples < 24
+                  else f'Совпадений узкого интервала · {same} из {len(comparable)}')
+    indicator('Ритм в других партиях', comparison,
+              10 if same else 0, f'Такой же узкий интервал ввода в предыдущих партиях · {same}',
+              enough=bool(comparable) and samples >= 24)
+
+    if 'Счётчики уменьшились' in flags or 'Несогласованные данные ввода' in flags:
+        indicator('Данные ввода', 'Счётчики расходятся.', 15, 'Противоречия в счётчиках ввода')
+    elif 'Программный ввод заблокирован' in flags:
+        indicator('Данные ввода', 'Браузер отклонил команды.', 10 if stats and stats['blocked'] >= 3 else 5,
+                  'Браузер заблокировал программный ввод')
+    else:
+        missing = not stats or 'Нет статистики ввода' in flags
+        indicator('Данные ввода', 'Статистика неполная.' if missing else 'Счётчики согласованы.', enough=not missing)
+    timing = server_timing(json.loads(row['timeline'])) if 'timeline' in row.keys() else []
+    return dict(points=min(100, sum(weight for weight,_ in reasons)), reasons=reasons, timing=timing,
+                signals=info.get('signals'), incomplete=info.get('signalsIncomplete', False),
+                notes=signal_notes(info.get('signals')),
+                indicators=indicators, matching=matching, positions=positions, compared=len(history))
+
 
 
 def previous_replays(c, row, now):
@@ -1202,6 +1560,82 @@ def risk_badge(risk):
     return f'<strong class="risk {level}">{points}/100</strong>'
 
 
+def signal_card(risk):
+    s = risk['signals']
+    title = 'Признаки стороннего вмешательства'
+    if not s:
+        message = ('Сводка не прошла проверку.' if risk['incomplete']
+                   else 'Для этой партии браузер не передал сводку.')
+        return f'<div class="signals"><b>{title}</b><br>{message}</div>'
+
+    def line(name, status, text, tone='clear'):
+        return (f'<section><b>{name}</b><span class="risk {tone}">{status}</span>'
+                f'<small>{text}</small></section>')
+
+    rows = []
+    if risk['incomplete']:
+        rows.append('<p>Последняя сводка недоступна. Показаны данные предыдущей проверки.</p>')
+    auto = s['webdriver']
+    rows.append(line('Автоматизация браузера',
+                     'WebDriver' if auto else 'Нет данных' if auto is None else 'Без отметки',
+                     'Браузер сообщил об автоматическом управлении.' if auto else
+                     'Браузер не сообщил об автоматическом управлении.',
+                     'medium' if auto else 'unknown' if auto is None else 'clear'))
+    rows.append(line('Целостность функций', 'Изменения' if s['changed'] else 'Без изменений',
+                     'Сравниваем функции управления, запроса данных и таймера с версией при загрузке страницы.',
+                     'medium' if s['changed'] else 'clear'))
+    scripts = s['scripts']
+    rows.append(line('Дополнительные скрипты', 'Нет данных' if scripts is None else
+                     '255+' if scripts == 255 else str(scripts),
+                     'Считаем дополнительные элементы script на странице. Их могут добавлять расширения и антивирусы.',
+                     'unknown' if scripts is None or scripts else 'clear'))
+    n, count, low = s['holds'], s['peakCount'], s['peakBin'] * 10
+    uniform = uniform_holds(s)
+    detail = f'Замеров клавиатуры · {n}. '
+    if count:
+        detail += f'В диапазоне от {low} до {low+10} мс · {count} из {n}. '
+    detail += 'Свайпы и экранные кнопки не учитываем.'
+    rows.append(line('Длительность нажатий', 'Мало данных' if n < 30 else
+                     'Однообразно' if uniform else 'Без отметки', detail,
+                     'unknown' if n < 30 else 'medium' if uniform else 'clear'))
+    turns = s['hiddenTurns']
+    rows.append(line('Скрытая вкладка', 'Проверить' if turns >= 3 else 'Без отметки',
+                     f'Шагов змейки · {s["hiddenSteps"]}. Принято команд поворота · {turns}. '
+                     'Змейка может двигаться сама, пока вкладка скрыта.',
+                     'medium' if turns >= 3 else 'clear'))
+    marked = bool(risk['notes'])
+    label = 'Проверить' if marked else 'Неполные данные' if risk['incomplete'] else 'Сводка'
+    return f'''<details class="signals" {"open" if marked else ""}>
+        <summary>{title} <span class="risk {"medium" if marked else "unknown"}">{label}</span></summary>
+        {''.join(rows)}
+        <footer>Данные передал браузер. Возможны ошибки и подмена. Эти признаки не добавляют баллы
+        и сами по себе не доказывают использование бота.</footer></details>'''
+
+
+def behavior_card(risk):
+    rows = []
+    for title, detail, points, enough in risk['indicators']:
+        if points:
+            tone = 'high' if points >= 20 else 'medium'
+            label = f'Проверить · +{points}'
+        elif enough:
+            tone, label = 'clear', 'Без пометок'
+        else:
+            tone, label = 'unknown', 'Мало данных'
+        rows.append(f'''<section><b>{html.escape(title)}</b>
+            <span class="risk {tone}">{label}</span><small>{html.escape(detail)}</small></section>''')
+    tone, label, detail = timing_indicator(risk['timing'])
+    rows.append(f'''<section><b>Серверное время</b><span class="risk {tone}">{label}</span>
+        <small>{detail} На баллы не влияет.</small></section>''')
+    return f'''<div class="audit">
+        <header>Приоритет проверки {risk_badge(risk)}</header>
+        <meter aria-label="Баллы проверки" min="0" max="100" value="{risk['points']}"></meter>
+        {''.join(rows)}
+        {signal_card(risk)}
+        <footer>Баллы помогают выбрать повтор для просмотра. Это не вероятность нарушения.
+        Решение принимает организатор.</footer></div>'''
+
+
 def risk_details(row, risk):
     lines = ''.join(f'<li><b>+{value}</b> · {html.escape(reason)}</li>' for value,reason in risk['reasons'])
     reasons = f'<ul>{lines}</ul>' if lines else '<p>По доступным данным баллы не начислены.</p>'
@@ -1215,19 +1649,28 @@ def risk_details(row, risk):
     compare = (f'Предыдущих партий для сравнения · {risk["compared"]}.'
                if row['entry'] else 'Обычные игры не объединяются по имени.')
     partial = '' if row['finished'] else 'Предварительная оценка по последней проверке. '
-    return f'''<h3>Приоритет проверки {risk_badge(risk)}</h3>{reasons}{link}
-        <p><small>{partial}{compare} Баллы помогают выбрать повтор для просмотра.
-        Это не вероятность читерства. Автоматических санкций нет.</small></p>'''
+    return f'''{behavior_card(risk)}<p><small>{partial}{compare}</small></p>
+        <details><summary>Как рассчитана оценка</summary>{reasons}
+        <p>Ритм сравниваем по отрезкам от 12 замеров. Время считаем от шага игры.
+        Первую еду исключаем из сравнения маршрутов.</p>
+        <p>При обходе тела учитываем первый случай на пути к каждой цели, когда прямо мешает тело,
+        а слева и справа есть свободная клетка. Сравниваем ситуации с похожим направлением на еду
+        относительно головы, если они встретились хотя бы четыре раза.
+        Одинаковые решения могут быть привычкой игрока.</p></details>{link}'''
 
 
 def review_queue():
     groups = {}
+    browser_reviews = {}
     free = []
     with db() as c:
         for row, risk in scan_replays(c, time.time()):
-            if not risk['points']:
+            if not risk['points'] and not risk['notes']:
                 continue
             player = row['player_id']
+            if player and risk['notes']:
+                # scan_replays visits the profile's games in chronological order.
+                browser_reviews[player] = row['replay_id']
             key = (risk['points'], row['checked'])
             previous = groups.get(player)
             if player and previous and previous['key'] >= key:
@@ -1248,25 +1691,35 @@ def review_queue():
         risk = item['risk']
         title = item['name'] + (f' · №{player}' if player else '')
         manage = f'<a href="/admin/player/{player}">Управление</a>' if player else ''
+        other = browser_reviews.get(player)
+        if other and other != item['replay']:
+            manage += f'<a href="/admin/replay/{other}">Последняя пометка браузера →</a>'
         count = f' · Партий с признаками · {item["count"]}' if player else ''
         state = 'финиш' if item['finished'] else 'промежуточно'
         reasons = sorted(risk['reasons'], key=lambda x:x[0], reverse=True)
         summary = ' · '.join(html.escape(reason) for _,reason in reasons[:2])
+        if risk['notes']:
+            summary += (' · ' if summary else '') + ' · '.join(risk['notes'])
         return f'''<article class="run"><div><h3>{risk_badge(risk)} {title}</h3>
             <small>{item['date']} МСК · {item['score']} очк. · {state}{count}</small>
-            <p>{summary}</p></div><div class="queue-links">
+            <p>{summary}</p><details><summary>Разбор поведения</summary>{behavior_card(risk)}</details>
+            </div><div class="queue-links">
             <a class="watch" href="/admin/replay/{item['replay']}">▶ Повтор</a>{manage}</div></article>'''
 
     def cards(items):
-        return ''.join(card(item) for item in sorted(items, key=lambda x:x['key'], reverse=True)) or '<p>Нет партий с баллами для проверки.</p>'
+        return ''.join(card(item) for item in sorted(items, key=lambda x:x['key'], reverse=True)) or '<p>Нет партий для проверки.</p>'
 
     return f'''<a href="/admin#cup">← Админка</a> · <a href="/admin/replays">Все повторы</a>
         <section class="cup queue"><h2>Античит · приоритет проверки</h2>
         <p>Чем выше оценка, тем больше поводов посмотреть повтор. Это не вероятность нарушения.
         Оценка не меняет счёт, доступ к играм или место в рейтинге.</p>
+        <p>В «Разборе поведения» есть раздел «Признаки стороннего вмешательства».
+        Пометки браузера могут попасть в список даже при 0/100. Дополнительные скрипты сами по себе пометку не дают.</p>
         <details><summary>Как читать оценку от 0 до 100</summary>
         <p>Учитываются ритм и согласованность ввода, кратчайшие пути, повороты к новой еде
         и совпадения отрезков по 48 ходов. Первые четыре шага пропускаются.
+        В новых записях также сравниваются ритм на разных отрезках, пути до и после роста
+        до 30 клеток и выбор стороны при обходе собственного тела.
         Для анализа ритма нужно хотя бы 24 замера. Задержка ввода считается от шага игры,
         она не измеряет время реакции на появление еды.</p>
         <p>Для сравнения берём до 10 предыдущих завершённых партий того же профиля, пока доступны повторы.
@@ -1332,11 +1785,41 @@ def replay_comparison(row, others):
         <th>Сразу к еде</th><th>Ввод за 25 мс</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'''
 
 
+def timing_table(intervals):
+    if not intervals:
+        return '<p>Для этой записи нет сопоставимых отметок времени.</p>'
+
+    def seconds(ms, signed=False):
+        prefix = '+' if signed and ms > 0 else ''
+        return prefix + f'{ms/1000:.3f}'.replace('.', ',') + ' с'
+
+    labels = {'delay':'Задержка', 'short':'Короче расчёта', 'normal':'Без перепада'}
+    rows = []
+    for part in intervals:
+        start, end = part['start'], part['end']
+        kind = part['kind']
+        rows.append(f'''<tr class="{kind}">
+            <td><button type="button" data-step="{start}" aria-label="Смотреть с хода {start}">▶ {start}–{end}</button>
+                <small>Очки · {part['before']} → {part['score']}</small></td>
+            <td>{seconds(part['expected'])}<small>Всего · {seconds(part['duration'])}</small></td>
+            <td>{seconds(part['observed'])}<small>Всего · {seconds(part['elapsed'])}</small></td>
+            <td>{seconds(part['delta'], True)}<small>{labels[kind]}</small></td></tr>''')
+    return f'''<p>Нажми на диапазон ходов, чтобы перейти к началу участка. Под временем участка
+        указан итог с начала партии.</p>
+        <div class="scroll"><table class="timing"><thead><tr><th>Ходы</th><th>По правилам</th>
+        <th>На сервере</th><th>Разница</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+        <p><small>Задержку отмечаем, когда участок длиннее расчёта минимум на 25% и 2 секунды.
+        Сокращение отмечаем при разнице от 10% и 0,5 секунды.</small></p>
+        <p><small>Сервер видит время между проверками. Если один запрос задержался, следующий
+        участок может выглядеть короче. На время также влияют паузы и повторная отправка.
+        Перепады сами по себе не доказывают автоматическое управление.</small></p>'''
+
+
 def replay_detail(replay_id):
     with db() as c:
         c.execute('BEGIN')
         now = time.time()
-        row = c.execute(REPLAY_COLUMNS + ', p.apples, p.timeline, e.rowid AS player_id, x.id AS game_id ' + REPLAY_JOIN +
+        row = c.execute(REPLAY_COLUMNS + ', p.apples, e.rowid AS player_id, x.id AS game_id ' + REPLAY_JOIN +
                         ' LEFT JOIN cup_results x ON x.run_id=p.run_id '
                         ' WHERE p.id=? AND a.expires>?', (replay_id, now)).fetchone()
         if not row:
@@ -1344,7 +1827,6 @@ def replay_detail(replay_id):
         risk, others = assess_replay(c, row, now)
         comparison = replay_comparison(row, others)
     analysis = json.loads(row['analysis'])
-    timeline = json.loads(row['timeline'])
     moves = zlib.decompress(row['moves']).decode('ascii')
     payload = json.dumps(dict(moves=moves, apples=json.loads(row['apples']),
                               collision=row['outcome'] in ('wall','self'),
@@ -1362,9 +1844,6 @@ def replay_detail(replay_id):
             ({fraction(bins[peak]+bins[peak+1],stats['samples'])}).</p>'''
     if stats:
         rhythm += f'<p>Программных команд заблокировано браузером · {stats["blocked"]}</p>'
-    checks = ''.join(f'''<tr><td><button type="button" data-step="{step}">▶ {step}</button></td>
-        <td>{score}</td><td>{duration/1000:.2f} с</td><td>{elapsed/1000:.2f} с</td></tr>'''
-        for step,score,duration,elapsed in timeline)
     manage = (f' · <a href="/admin/player/{row["player_id"]}#game-{row["game_id"]}">Управление игроком</a>'
               if row['player_id'] and row['game_id'] else '')
     return f'''<a href="/admin#cup">← Админка</a> · <a href="/admin/replays">Все повторы</a>{manage}
@@ -1398,9 +1877,7 @@ def replay_detail(replay_id):
           </div>
         </div>
         {comparison}
-        <h3>Проверки на сервере</h3><p>Время от старта с учётом сети и пауз. Нажми на ход для перехода.</p>
-        <div class="scroll"><table><thead><tr><th>Ход</th><th>Очки</th><th>По правилам</th>
-        <th>На сервере</th></tr></thead><tbody>{checks}</tbody></table></div></section>
+        <h3>Серверное время по участкам</h3>{timing_table(risk['timing'])}</section>
         <script type="application/json" id="game">{payload}</script><script>{REPLAY_JS}</script>'''
 
 
@@ -1423,19 +1900,38 @@ def review_label(row, link=True):
 
 
 def cup_player(c, number):
-    row = c.execute('''SELECT rowid AS id,key_hash,first,last,score,achieved,paid
+    row = c.execute('''SELECT rowid AS id,key_hash,first,last,score,achieved,paid,created,label,operation
                        FROM cup_entries WHERE rowid=?''', (number,)).fetchone()
     if not row:
         return None
     entry = row['key_hash']
     player = dict(row, **player_controls(c, entry))
+    player['cash_access'] = cash_access(c, entry)
+    player['cash'], player['settled'] = c.execute(
+        'SELECT cash,settled FROM cup_funding WHERE key_hash=?', (entry,)).fetchone()
+    player['winner'] = published_winner(c) if player['cash'] else None
     player['left'], player['spent'] = balance(c, entry, player)
     player['finished'] = c.execute('SELECT count(score) FROM cup_results WHERE entry=?',
                                    (entry,)).fetchone()[0]
+    player['orders'] = c.execute('SELECT count(*) FROM cup_orders WHERE entry=?', (entry,)).fetchone()[0]
+    # Include the guard in the signed state, re-read under BEGIN IMMEDIATE on apply.
+    player['deletable'] = not (
+        player['paid'] or player['operation'] is not None or player['spent']
+        or player['score'] is not None or player['achieved'] is not None
+        or c.execute('SELECT 1 FROM cup_results WHERE entry=? LIMIT 1', (entry,)).fetchone()
+        or c.execute('SELECT 1 FROM cup_orders WHERE entry=? AND op IS NOT NULL LIMIT 1',
+                     (entry,)).fetchone()
+        or c.execute('''SELECT 1 FROM cup_payments WHERE label=? OR label IN
+                        (SELECT label FROM cup_orders WHERE entry=?) LIMIT 1''',
+                     (player['label'], entry)).fetchone()
+    )
     return player
 
 
 LOG_ACTIONS = {
+    'cash_access': ('cash_access', 'Разрешение на оплату после турнира'),
+    'settle': ('settlement', 'Расчёт с победителем'),
+    'delete': ('profile', 'Удаление профиля'),
     'block': ('access', 'Блокировка'), 'unblock': ('access', 'Разблокировка'),
     'exclude': ('ranking', 'Дисквалификация'), 'include': ('ranking', 'Снятие дисквалификации'),
     'add': ('balance', 'Начисление попыток'), 'remove': ('balance', 'Списание попыток'),
@@ -1479,7 +1975,34 @@ def player_change(c, p, fields, undo_of=None):
         original = json.loads(event['inverse'])
         original.pop('spent_limit', None)
         return player_change(c, p, original, event)
-    if action in ('add', 'remove'):
+    if action == 'delete':
+        if undo_of is not None or not p['deletable']:
+            raise ValueError()
+        change = (f"Профиль №{p['id']} будет удалён. Остаток попыток: {p['left']}. "
+                  f"Неоплаченных заказов: {p['orders']}. Попытки сгорят. "
+                  "Убедись, что игрок сейчас не оплачивает заказ. Отменить удаление через журнал нельзя.")
+        query = 'DELETE FROM cup_entries WHERE key_hash=?'
+        args = (entry,)
+    elif action == 'cash_access':
+        status = fields.pop('status')
+        previous = p['cash_access']
+        if (not previous or previous == status or
+                status not in (CASH_STATUS if undo_of else ('approved','denied'))):
+            raise ValueError()
+        change = f"Оплата после турнира · {CASH_STATUS[previous]} → {CASH_STATUS[status]}. Уже оформленные взносы и попытки сохранятся."
+        query = 'UPDATE cup_cash_access SET status=? WHERE entry=?'
+        args = (status, entry)
+        inverse = dict(action='cash_access', status=previous)
+    elif action == 'settle':
+        if not p['cash'] or (not undo_of and (p['settled'] or not p['winner'] or p['winner']==entry)):
+            raise ValueError()
+        change = ('Снять отметку о передаче' if undo_of else 'Подтвердить передачу') + (
+            f" {rub(p['cash'])} победителю. Фонд и попытки не изменятся.")
+        query = '''UPDATE cup_cash SET settled=? WHERE label IN
+                   (SELECT label FROM cup_orders WHERE entry=? AND method='cash')'''
+        args = (int(not undo_of), entry)
+        inverse = dict(action='settle')
+    elif action in ('add', 'remove'):
         raw = fields.pop('qty')
         if not re.fullmatch(r'[1-9][0-9]{0,2}', raw) or int(raw) > 100:
             raise ValueError()
@@ -1567,13 +2090,34 @@ def player_heading(p):
     return f'<h2>{name} <small>· №{p["id"]}</small></h2>'
 
 
+CASH_STATUS = {'pending':'Ждёт одобрения', 'approved':'Разрешено', 'denied':'Отклонено'}
+
+
 def player_page(c, p, token):
     def button(action, label, danger=False, **fields):
         return player_form(token, label, dict(action=action, **fields), danger=danger)
 
     block = button('unblock','Разблокировать') if p['blocked'] else button('block','Заблокировать',True)
+    cash_panel = ''
+    access_status = p['cash_access']
+    if access_status:
+        actions = ''
+        if time.time() < CUP_END - 600:
+            if access_status != 'approved':
+                actions += button('cash_access','Разрешить оплату после турнира',status='approved')
+            if access_status != 'denied':
+                actions += button('cash_access','Отозвать разрешение' if access_status=='approved' else 'Отклонить заявку',status='denied')
+        if p['winner'] and p['winner'] != p['key_hash'] and p['cash'] > p['settled']:
+            actions += button('settle','Подтвердить расчёт с победителем')
+        due = 0 if p['winner']==p['key_hash'] else p['cash'] - p['settled']
+        note = 'Свой взнос победитель оставляет себе.' if p['winner']==p['key_hash'] else ''
+        cash_panel = f'''<h3>Оплата после турнира · {CASH_STATUS[access_status]}</h3>
+            <p>В фонд · {rub(p['cash'])} · Передано · {rub(p['settled'])} · Осталось · {rub(due)}. {note}</p>
+            <div class="delete-actions">{actions}</div>'''
     exclude = button('include','Снять дисквалификацию') if p['excluded'] else button('exclude','Дисквалифицировать',True)
     reset = button('reset','Обнулить рекорд',True) if p['score'] is not None else ''
+    remove_profile = (button('delete', 'Удалить профиль', True) if p['deletable'] else
+                      '<small>Удаление недоступно для профилей с платежами или партиями.</small>')
     name_inputs = ''.join(f'<label>{label}<input required minlength="2" maxlength="20" name="{key}" '
                           f'value="{html.escape(p[key] or "")}"></label>'
                           for key,label in [('first','Имя'),('last','Фамилия')])
@@ -1623,6 +2167,7 @@ def player_page(c, p, token):
         <div><dt>Куплено</dt><dd>{p['left']+p['spent']-p['adjustment']}</dd></div>
         <div><dt>Потрачено</dt><dd>{p['spent']}</dd></div>
         <div><dt>Осталось</dt><dd>{p['left']}</dd></div></dl>
+    {cash_panel}
     <div class="delete-actions">{block}{exclude}{reset}</div>
     <p>Блокировка запрещает новые покупки и запуск партий. Дисквалификация исключает из рейтинга.
     Каждое изменение нужно подтвердить.</p>
@@ -1633,6 +2178,7 @@ def player_page(c, p, token):
     <h3>История партий · {p['spent']}</h3>
     <p>Оценка до 100 рядом с повтором показывает <a href="/admin/anticheat">приоритет проверки</a>.</p>{history}
     <p>Аннулирование сохраняет историю и не возвращает попытку. Старые рекорды без данных партии показаны отдельно.</p>
+    {remove_profile}
     </section>'''
 
 PUBLICATION_PATH = '/admin/cup-publication'
@@ -1737,11 +2283,14 @@ def tournament_data(c, now):
             hours[row['hour']] += row['n']
             by_day.setdefault(row['day'], [0]*24)[row['hour']] = row['n']
 
-    fund = c.execute('SELECT coalesce(sum(paid),0) FROM cup_entries').fetchone()[0]
+    fund, deferred = c.execute('SELECT coalesce(sum(online+cash),0),coalesce(sum(cash),0) FROM cup_funding').fetchone()
     payments = dict(c.execute('''
-        SELECT date(d.recorded,'unixepoch','+3 hours') AS day,sum(p.net)
-        FROM cup_payments p JOIN cup_payment_details d ON d.op=p.op
-        WHERE p.accepted=1 GROUP BY day HAVING day IS NOT NULL ORDER BY day'''))
+        SELECT date(stamp,'unixepoch','+3 hours') AS day,sum(amount) FROM (
+            SELECT d.recorded stamp,p.net amount
+            FROM cup_payments p JOIN cup_payment_details d ON d.op=p.op WHERE p.accepted=1
+            UNION ALL
+            SELECT o.created,d.amount FROM cup_cash d JOIN cup_orders o ON o.label=d.label
+        ) GROUP BY day HAVING day IS NOT NULL ORDER BY day'''))
     # Never invent a date for money received before payment timestamps were recorded.
     undated = fund - sum(payments.values())
 
@@ -1754,7 +2303,7 @@ def tournament_data(c, now):
         points = risk['points']
         risk_counts[3 if points >= 50 else 2 if points >= 20 else 1 if points else 0] += 1
     return dict(summary=summary,leader=leader,active=active,hours=hours,by_day=by_day,
-                fund=fund,payments=payments,undated=undated,risk_counts=risk_counts,partial=partial)
+                fund=fund,deferred=deferred,payments=payments,undated=undated,risk_counts=risk_counts,partial=partial)
 
 
 def fund_chart(data):
@@ -1931,7 +2480,8 @@ def tournament_stats():
         <div class="stat-grid">
         <section class="stat-card"><div class="line"><h3>Призовой фонд</h3>
         <strong class="fund">{rub(data['fund'])}</strong></div>
-        <small>Накоплено по дням после комиссии · МСК</small>{fund_chart(data)}</section>
+        <small>Онлайн после комиссии · {rub(data['fund']-data['deferred'])}<br>
+        Оплата после турнира · {rub(data['deferred'])} · По дням, МСК</small>{fund_chart(data)}</section>
         {activity_chart(data)}
         <section class="stat-card"><h3>Самые активные игроки</h3>
         <p>До 10 профилей по числу запусков. Нажми на имя, чтобы открыть историю партий.</p>
@@ -1948,7 +2498,8 @@ def tournament_stats():
         партиях есть итоговый счёт, включая ноль. Средний счёт рассчитан по зачтённым партиям
         без аннулированных результатов и дисквалифицированных игроков. Рекорд берётся из рейтинга.
         Старые рекорды без партии не влияют на среднее.</p>
-        <p>График фонда учитывает только зачисленные платежи. Нажми на точку или столбец для просмотра значений.
+        <p>График учитывает онлайн-платежи после комиссии и взносы с отсрочкой в день оформления.
+        Расчёт с победителем повторно фонд не увеличивает. Нажми на точку или столбец для просмотра значений.
         Бесплатные игры сюда не входят.</p></details>
         </section><script>{STATS_JS}</script>'''
 
@@ -1957,12 +2508,19 @@ def cup_admin_html():
     with db() as c:
         c.execute('BEGIN')
         publication = publication_panel(c)
+        winner = published_winner(c)
+        requests = c.execute('''SELECT e.rowid AS id,e.key_hash,e.first,e.last,a.status,a.requested,
+                                       f.cash,f.settled
+                                FROM cup_cash_access a JOIN cup_entries e ON e.key_hash=a.entry
+                                JOIN cup_funding f ON f.key_hash=a.entry
+                                ORDER BY a.status='pending' DESC,f.cash-f.settled DESC,a.requested''').fetchall()
         players = c.execute('''
             SELECT e.rowid AS id,e.first,e.last,e.score,e.achieved,e.paid,
                    m.blocked,coalesce(m.excluded,0) AS excluded,coalesce(m.adjustment,0) AS adjustment,
                    a.flags,a.controls,a.steps,a.turns,a.direct,p.id AS replay_id,
-                   coalesce(b.qty,0) bought, coalesce(r.n,0) spent
+                   coalesce(b.qty,0) bought, coalesce(r.n,0) spent, f.cash
             FROM cup_entries e
+            JOIN cup_funding f ON f.key_hash=e.key_hash
             LEFT JOIN cup_controls m ON m.entry=e.key_hash
             LEFT JOIN (
                 SELECT cr.entry,s.* FROM cup_rounds cr JOIN snake_review s ON s.run_id=cr.run_id
@@ -2018,7 +2576,7 @@ def cup_admin_html():
         player_rows.append(f'''<tr><td>{place}</td><td>{name(player)} · №{player['id']}
             <span class="alert">{flags}</span><br><a class="watch" href="/admin/player/{player['id']}">Управление</a></td><td>{record}</td>
             <td>{bought}</td><td>{player['adjustment']:+d}</td><td>{spent}</td><td>{max(0,bought+player['adjustment']-spent)}</td>
-            <td>{rub(player['paid'] or 0)}</td><td>{achieved}</td>
+            <td>{rub((player['paid'] or 0)+player['cash'])}</td><td>{achieved}</td>
             <td>{review_label(player) if score is not None else '—'}</td></tr>''')
     participants = table(['№','Игрок','Рекорд','Куплено','Вручную','Потрачено','Осталось','В фонд','Рекорд (МСК)','Античит рекорда'],
                          player_rows, 'Пока нет участников.')
@@ -2055,9 +2613,24 @@ def cup_admin_html():
     net_total = sum(p['net'] for p in payments)
     fees = rub(gross_total-net_total) if all(p['net']<=p['gross'] for p in payments) else 'Проверить суммы'
     pending = sum(p['net'] for p in payments if not p['accepted'])
-    metrics = [('Оплачено', rub(gross_total)), ('Комиссии', fees), ('Получено', rub(net_total)),
-               ('Призовой фонд', rub(sum(p['paid'] or 0 for p in players))),
-               ('С оплатой', sum(bool(p['paid']) for p in players)),
+    cash_rows = []
+    waiting = due_total = deferred = settled = 0
+    for r in requests:
+        own = winner == r['key_hash']
+        due = 0 if own else r['cash'] - r['settled']
+        waiting += r['status']=='pending'
+        due_total += due
+        deferred += r['cash']
+        settled += r['settled']
+        due_text = 'Свой взнос победителя' if own and r['cash'] else rub(due)
+        cash_rows.append(f'''<tr><td><a href="/admin/player/{r['id']}">{name(r)} · №{r['id']}</a></td>
+            <td>{CASH_STATUS[r['status']]}</td><td>{rub(r['cash'])}</td><td>{rub(r['settled'])}</td>
+            <td><strong>{due_text}</strong></td><td>{stamp(r['requested'])}</td></tr>''')
+    cash_table = table(['Игрок','Отсрочка','В фонд','Передано','Осталось','Заявка (МСК)'],
+                       cash_rows, 'Пока нет заявок.')
+    metrics = [('Оплачено онлайн', rub(gross_total)), ('Комиссии', fees), ('Получено онлайн', rub(net_total)),
+               ('Призовой фонд', rub(sum(p['paid'] or 0 for p in players)+deferred)),
+               ('Участников со взносом', sum(bool(p['paid'] or p['cash']) for p in players)),
                ('Куплено попыток', sum(p['bought'] for p in players)),
                ('Потрачено', sum(p['spent'] for p in players)), ('На проверке', rub(pending))]
     cards = ''.join(f'<div><dt>{label}</dt><dd>{value}</dd></div>' for label,value in metrics)
@@ -2067,7 +2640,12 @@ def cup_admin_html():
         <a class="watch" href="/admin/anticheat">Античит · приоритет проверки</a>
         <a class="watch" href="/admin/journal">Журнал действий администратора</a></p>
         <dl>{cards}</dl>
-        <p>Получено после комиссий, включая операции на проверке. В фонд входят только зачисленные платежи.</p>
+        <p>Фонд включает зачисленные онлайн-платежи после комиссии и взносы с отсрочкой.
+        В «Получено онлайн» также входят операции на проверке.</p>
+        <details {"open" if waiting else ""}><summary>Оплата после турнира · Заявок на рассмотрении {waiting} · К передаче {rub(due_total)}</summary>
+        <p>Оформлено на {rub(deferred)} · Передано победителю {rub(settled)}.
+        Сверь номер профиля с игроком и нажми на его имя, чтобы одобрить заявку или отметить расчёт после объявления итогов.
+        Победитель оставляет свой отсроченный взнос себе.</p>{cash_table}</details>
         {publication}
         <details {"open" if review else ""}><summary class="{"alert" if review else ""}">Проверить возврат · {len(review)}</summary>
         {checks}<p>Попытки за эти платежи не начислены. Сверь ID операции и статус возврата у провайдера. Автоматического возврата нет.</p></details>
@@ -2131,7 +2709,7 @@ def journal_page(c, number, before):
                 token = delete_signature(link, sorted(p.items()), 'preview')
                 control = player_form(token, 'Отменить действие', dict(action='undo', event=row['id']), target=link)
         items.append(f'''<article>
-            <div class="line"><small>№{row["id"]} · {date} МСК · {html.escape(row["actor"])}</small></div>
+            <div class="line"><small>№{row["id"]} · {date} МСК · {"Игрок" if row["actor"]=="player" else html.escape(row["actor"])}</small></div>
             <h3>{title}</h3>{name}
             <p>{html.escape(row["description"])}</p>
             <p class="why"><b>Причина</b> · {html.escape(row["reason"])}</p>{control}</article>''')
@@ -2148,10 +2726,11 @@ def journal_page(c, number, before):
         <div class="next">{"".join(nav)}</div></section>'''
 
 class SiteRequest:
-    def __init__(self, path, headers, body):
+    def __init__(self, path, headers, body, client_ip='unknown'):
         self.path = path
         self.headers = headers
         self.body = body
+        self.client_ip = client_ip
 
     def reply(self, code, body, ctype='text/plain; charset=utf-8', headers=None):
         if isinstance(body, str):
@@ -2238,10 +2817,38 @@ class SiteRequest:
     def admin_error(self):
         if not ADMIN:
             return self.reply(503, 'Set ADMIN_PASSWORD before using admin.')
-        expected='Basic '+base64.b64encode(('admin:'+ADMIN).encode()).decode()
-        if not hmac.compare_digest(self.headers.get('Authorization','').encode(),expected.encode()):
-            return self.reply(401, 'Admin login required.', headers={'WWW-Authenticate': 'Basic realm="Birthday admin"'})
-        return None
+        auth = self.headers.get('Authorization', '')
+        client = hmac.new(ADMIN.encode(), b'admin-ip:' + self.client_ip.encode(), 'sha256').hexdigest()
+        try:
+            with db() as c:
+                # Serialize the check and update across concurrent WSGI workers.
+                c.execute('BEGIN IMMEDIATE')
+                now = time.time()
+                count, last = c.execute(
+                    'SELECT count(*), max(failed) FROM admin_failures WHERE client=?', (client,)
+                ).fetchone()
+                if count >= ADMIN_FAILURE_LIMIT and last + ADMIN_WINDOW > now:
+                    return self.admin_locked(ceil(last + ADMIN_WINDOW - now))
+                # Keep all three rows of a locked client until the latest failure expires.
+                c.execute('DELETE FROM admin_failures WHERE failed<=?', (now - 2 * ADMIN_WINDOW,))
+                c.execute('DELETE FROM admin_failures WHERE client=? AND failed<=?',
+                          (client, now - ADMIN_WINDOW))
+                if auth:
+                    expected = b'Basic ' + base64.b64encode(('admin:' + ADMIN).encode())
+                    if hmac.compare_digest(auth.encode(), expected):
+                        c.execute('DELETE FROM admin_failures WHERE client=?', (client,))
+                        return None
+                    c.execute('INSERT INTO admin_failures VALUES (?,?)', (client, now))
+                    if c.execute('SELECT count(*) FROM admin_failures WHERE client=?',
+                                 (client,)).fetchone()[0] >= ADMIN_FAILURE_LIMIT:
+                        return self.admin_locked(ADMIN_WINDOW)
+        except sqlite3.Error:
+            return self.reply(503, 'Вход временно недоступен.', 'text/plain; charset=utf-8')
+        return self.reply(401, 'Admin login required.', headers={'WWW-Authenticate': 'Basic realm="Birthday admin"'})
+
+    def admin_locked(self, seconds):
+        return self.reply(429, f'Три ошибки входа. Попробуй снова через {ceil(seconds / 60)} мин.',
+                          'text/plain; charset=utf-8', {'Retry-After': str(seconds)})
 
     def admin_page(self, title, content, status=200):
         body = f'''<!doctype html>
@@ -2298,16 +2905,28 @@ class SiteRequest:
                     reason_input = '''<label class="reason">Причина для журнала
                         <input required name="reason" maxlength="240" autocomplete="off"
                                placeholder="Видна только в админке"></label>'''
-                    form = player_form(confirm, 'Подтвердить отмену' if undo else 'Подтвердить',
-                                       fields, reason_input, step='apply')
+                    label = 'Подтвердить отмену' if undo else 'Подтвердить'
+                    if action == 'delete':
+                        label = 'Подтвердить удаление профиля'
+                    form = player_form(confirm, label, fields, reason_input, step='apply', danger=action=='delete')
                     cancel = f'/admin/journal/player/{number}' if undo else self.path
                     return self.admin_page('Подтверждение', f'''<section class="cup manage">
                         {player_heading(p)}<h3>{title}</h3><p>{html.escape(change)}</p>
                         {form}<p><a href="{cancel}">Вернуться без изменений</a></p></section>''')
                 entry = p['key_hash']
                 save_backup('before')
-                c.execute('''INSERT INTO cup_controls(entry,revision) VALUES(?,1)
-                             ON CONFLICT(entry) DO UPDATE SET revision=revision+1''', (entry,))
+                if action == 'delete':
+                    # Isolate old orders and undo history if the same browser joins again.
+                    archive = 'deleted:' + secrets.token_hex(16)
+                    c.execute('UPDATE cup_orders SET entry=? WHERE entry=?', (archive, entry))
+                    c.execute('UPDATE cup_admin_log SET entry=? WHERE entry=?', (archive, entry))
+                    c.execute('DELETE FROM cup_controls WHERE entry=?', (entry,))
+                    c.execute('DELETE FROM cup_cash_access WHERE entry=?', (entry,))
+                    change = f"Удалён профиль №{number}. Остаток попыток до удаления: {p['left']}."
+                    entry = archive
+                else:
+                    c.execute('''INSERT INTO cup_controls(entry,revision) VALUES(?,1)
+                                 ON CONFLICT(entry) DO UPDATE SET revision=revision+1''', (entry,))
                 if undo and action == 'reset':
                     if c.executemany(query, args).rowcount != len(args):
                         raise ValueError()
@@ -2320,8 +2939,10 @@ class SiteRequest:
                     (entry,player_name,created,actor,action,category,description,reason,inverse,undo_of)
                     VALUES(?,?,?,'admin',?,?,?,?,?,?)''',
                     (entry, f"{p['first']} {p['last']}", time.time(), action, category, change, reason,
-                     None if undo else json.dumps(inverse), undo['id'] if undo else None))
+                     None if inverse is None or undo else json.dumps(inverse), undo['id'] if undo else None))
             destination = f'/admin/journal/player/{number}' if undo else self.path
+            if action == 'delete':
+                destination = '/admin#cup'
             return self.reply(303, '', headers={'Location': destination})
         except (KeyError, ValueError):
             return self.admin_page('Проверьте данные',f'<p>Проверьте действие, имя или число попыток.</p>{back}',400)
@@ -2647,7 +3268,10 @@ class SiteRequest:
 
 class Handler(BaseHTTPRequestHandler):
     def respond(self):
-        request = SiteRequest(urlsplit(self.path).path, self.headers, self.rfile)
+        path = urlsplit(self.path).path
+        if path.startswith('/assets/'):
+            path = unquote(path)
+        request = SiteRequest(path, self.headers, self.rfile, self.client_address[0])
         code, headers, body = request.dispatch(self.command)
         self.send_response(code)
         for name, value in headers:
@@ -2675,7 +3299,16 @@ def application(environ, start_response):
         'Authorization': environ.get('HTTP_AUTHORIZATION', ''),
         'Range': environ.get('HTTP_RANGE', ''),
     }
-    request = SiteRequest(environ.get('PATH_INFO', '/'), headers, environ['wsgi.input'])
+    # PythonAnywhere's load balancer sets X-Real-IP. Never use X-Forwarded-For here.
+    client_ip = environ.get('HTTP_X_REAL_IP') or environ.get('REMOTE_ADDR') or 'unknown'
+    path = environ.get('PATH_INFO', '/')
+    if path.startswith('/assets/') and not path.isascii():
+        # WSGI represents the URL's UTF-8 bytes as a Latin-1 string.
+        try:
+            path = path.encode('latin-1').decode('utf-8')
+        except UnicodeError:
+            pass
+    request = SiteRequest(path, headers, environ['wsgi.input'], client_ip)
     code, response_headers, body = request.dispatch(method)
     start_response(f'{code} {HTTPStatus(code).phrase}', response_headers)
     if hasattr(body, 'read'):
